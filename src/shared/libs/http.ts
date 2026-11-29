@@ -52,13 +52,14 @@ export interface RequestOptions {
   body?: unknown;
   skipAuth?: boolean;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 }
 
 export async function httpRequest<T>(
   url: string,
   options: RequestOptions = {},
 ): Promise<In_ApiEnvelope<T>> {
-  const { method = 'GET', body, skipAuth = false, signal } = options;
+  const { method = 'GET', body, skipAuth = false, signal, headers: extraHeaders } = options;
 
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
 
@@ -73,6 +74,7 @@ export async function httpRequest<T>(
       const tokenType = tokenAdapter?.getTokenType?.() || 'Bearer';
       headers['Authorization'] = `${tokenType} ${token}`;
     }
+    Object.assign(headers, extraHeaders);
     return headers;
   };
 
@@ -97,7 +99,10 @@ export async function httpRequest<T>(
     }
   }
 
-  let parsed: In_ApiEnvelope<T> | { success?: boolean; message?: string; code?: string } | null;
+  let parsed:
+    | In_ApiEnvelope<T>
+    | { success?: boolean; message?: string; code?: string; data?: unknown }
+    | null;
   try {
     parsed = (await response.json()) as In_ApiEnvelope<T>;
   } catch {
@@ -107,7 +112,7 @@ export async function httpRequest<T>(
   if (!response.ok || !parsed?.success) {
     const message = parsed?.message ?? `Request failed with status ${response.status}`;
     const code = parsed?.code ?? 'HTTP_ERROR';
-    throw new ApiError(message, response.status, code);
+    throw new ApiError(message, response.status, code, parsed?.data);
   }
 
   return parsed as In_ApiEnvelope<T>;

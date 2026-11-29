@@ -375,6 +375,7 @@ export interface In_Task {
   mom_date?: string | null;
   created_at: string;
   updated_at: string;
+  version?: number;
 }
 
 export interface In_TaskQueryParam extends In_QueryParam {
@@ -408,6 +409,8 @@ export interface In_TaskTrackingItem {
   id: string;
   created_at: string;
   updated_at: string;
+  task_status_id?: string | null;
+  version: number;
   task_type?: In_TaskTypeRef | null;
   task_status?: In_TaskStatusRef | null;
   task_assigners?: In_TaskAssigner[];

@@ -12,6 +12,7 @@ import {
   SchemaValidateTask,
   type FormPayloadTask,
   type In_TaskMutationPayload,
+  type In_TaskStatusChangeResult,
 } from '../schemas';
 
 // ─── Query Keys ──────────────────────────────────────────────────────────────
@@ -190,5 +191,26 @@ export const taskApi = {
         },
       });
     },
+
+    useChangeStatus: () =>
+      useMutation({
+        mutationFn: async ({
+          id,
+          payload,
+        }: {
+          id: string;
+          payload: { task_status_id: string; expected_version: number };
+        }): Promise<In_TaskStatusChangeResult> => {
+          const res = await httpRequest<unknown>(
+            getApiUrl(API_ENDPOINTS.TASK.CHANGE_STATUS(id)),
+            {
+              method: 'PUT',
+              body: payload,
+              headers: { 'Idempotency-Key': crypto.randomUUID() },
+            },
+          );
+          return SchemaValidateTask.changeStatusResult.parse(res.data);
+        },
+      }),
   },
 };

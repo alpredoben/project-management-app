@@ -129,6 +129,8 @@ export function TaskPage() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<In_Task | null>(null);
   const [deletingItem, setDeletingItem] = useState<In_Task | null>(null);
+  const [isTaskTrackingModalOpen, setIsTaskTrackingModalOpen] = useState(false);
+  const [selectedTrackingProjectId, setSelectedTrackingProjectId] = useState('');
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -200,6 +202,24 @@ export function TaskPage() {
   const createMutation = taskApi.mutation.useCreate();
   const updateMutation = taskApi.mutation.useUpdate();
   const deleteMutation = taskApi.mutation.useDelete();
+
+  const openTaskTrackingModal = () => {
+    setSelectedTrackingProjectId('');
+    setIsTaskTrackingModalOpen(true);
+  };
+
+  const closeTaskTrackingModal = () => {
+    setIsTaskTrackingModalOpen(false);
+    setSelectedTrackingProjectId('');
+  };
+
+  const moveToTaskTracking = () => {
+    if (!selectedTrackingProjectId) return;
+    navigate(
+      slashed(ROUTE_PATH_LIST.PROJECT.TASK_TRACKING(selectedTrackingProjectId)),
+    );
+    closeTaskTrackingModal();
+  };
 
   const totalPages = Math.max(1, listQuery.data?.pagination?.total_pages ?? 1);
   const totalRows = listQuery.data?.totalRows ?? 0;
@@ -524,10 +544,20 @@ export function TaskPage() {
         title="Tasks"
         description="Track engineering tasks, priorities, timelines, and deliverables across projects."
         actions={
-          <Button onClick={openCreateModal} className="gap-2">
-            <Plus className="h-4 w-4" />
-            <span>Create Task</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={openTaskTrackingModal}
+              className="gap-2"
+            >
+              <FolderKanban className="h-4 w-4" />
+              <span>Task Tracking</span>
+            </Button>
+            <Button onClick={openCreateModal} className="gap-2">
+              <Plus className="h-4 w-4" />
+              <span>Create Task</span>
+            </Button>
+          </div>
         }
       />
 
@@ -923,6 +953,62 @@ export function TaskPage() {
             />
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={isTaskTrackingModalOpen}
+        onClose={closeTaskTrackingModal}
+        title="Task Tracking"
+        description="Select a project to open its task tracking board."
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={closeTaskTrackingModal}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={moveToTaskTracking}
+              disabled={!selectedTrackingProjectId}
+            >
+              Move Task Tracking
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <DropdownSearch
+            label="Project"
+            required
+            options={projectOptions}
+            value={selectedTrackingProjectId}
+            onChange={setSelectedTrackingProjectId}
+            placeholder="Select project"
+            searchPlaceholder="Search project..."
+            leadingIcon={<FolderKanban className="h-4 w-4" />}
+            disabled={projectsQuery.isLoading}
+          />
+          {projectsQuery.isLoading && (
+            <p role="status" className="text-xs text-gray-500 dark:text-gray-400">
+              Loading projects...
+            </p>
+          )}
+          {projectsQuery.isError && (
+            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+              {projectsQuery.error instanceof Error
+                ? projectsQuery.error.message
+                : 'Unable to load projects.'}
+            </p>
+          )}
+          {!projectsQuery.isLoading &&
+            !projectsQuery.isError &&
+            projectOptions.length === 0 && (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                No projects available.
+              </p>
+            )}
+        </div>
       </Modal>
 
       {/* ─── Delete Confirmation Dialog ─────────────────────────────────────── */}

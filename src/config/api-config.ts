@@ -76,6 +76,7 @@ export const API_ENDPOINTS  = {
         CREATE: 'tasks/create',
         UPDATE: (id: string | null) => pathById('tasks/update', id),
         DELETE: (id: string | null) => pathById('tasks/delete', id),
+        CHANGE_STATUS: (id: string | null) => `tasks/${id}/change-status`,
     },
     WORKSPACE: {
         LIST: 'workspace/list',

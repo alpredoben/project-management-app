@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   CalendarRange,
@@ -26,8 +27,14 @@ import { pushToast } from '@/store/slices/ui-slice';
 import { slashed } from '@/shared/libs/helper';
 import { cn } from '@/shared/libs/cn';
 import { ROUTE_PATH_LIST } from '@/shared/constants';
-import { taskApi } from '../api';
-import { SchemaValidateTask, type FormPayloadTask } from '../schemas';
+import { taskApi, taskKeys } from '../api';
+import {
+  SchemaValidateTask,
+  type FormPayloadTask,
+  type In_TaskStatusChangeResult,
+} from '../schemas';
+import type { In_TaskTrackingItem } from '@/types/api-type';
+import { useTaskMoveQueue } from '../hooks/useTaskMoveQueue';
 import { projectApi } from '@/features/projects/api';
 import { milestoneApi } from '@/features/milestone/api';
 import { taskTypeApi } from '@/features/master-data/task-types/api';
@@ -54,6 +61,7 @@ export function TaskTrackingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
 
   const goToTaskDetail = (taskId: string) => {
     navigate(slashed(ROUTE_PATH_LIST.TASK.TASK_DETAIL(taskId)), {
@@ -79,6 +87,137 @@ export function TaskTrackingPage() {
     limit: 100,
   });
   const createMutation = taskApi.mutation.useCreate();
+  const changeStatusMutation = taskApi.mutation.useChangeStatus();
+  const mutateChangeStatus = changeStatusMutation.mutateAsync;
+
+  const updateTaskStatus = useCallback(
+    (
+      taskId: string,
+      statusId: string,
+      result?: In_TaskStatusChangeResult,
+    ) => {
+      const status = statusesQuery.data?.find((item) => item.id === statusId);
+      queryClient.setQueryData<In_TaskTrackingItem[]>(
+        taskKeys.tracking(projectId ?? ''),
+        (current) =>
+          current?.map((task) =>
+            task.id === taskId
+              ? {
+                  ...task,
+                  task_status_id: statusId,
+                  task_status: status
+                    ? { ...task.task_status, ...status }
+                    : task.task_status,
+                  ...(result
+                    ? {
+                        version: result.version,
+                        updated_at: result.updated_at,
+                      }
+                    : {}),
+                }
+              : task,
+          ),
+      );
+    },
+    [projectId, queryClient, statusesQuery.data],
+  );
+
+  const sendTaskMove = useCallback(
+    (
+      taskId: string,
+      statusId: string,
+      expectedVersion: number,
+    ): Promise<In_TaskStatusChangeResult> =>
+      mutateChangeStatus({
+        id: taskId,
+        payload: {
+          task_status_id: statusId,
+          expected_version: expectedVersion,
+        },
+      }),
+    [mutateChangeStatus],
+  );
+
+  const onMoveRollback = useCallback(
+    (taskId: string, statusId: string, error: unknown) => {
+      updateTaskStatus(taskId, statusId);
+      dispatch(
+        pushToast({
+          title: 'Failed to change task status',
+          description: `${
+            error instanceof Error ? error.message : 'An error occurred'
+          } You can retry from the task card.`,
+          variant: 'error',
+        }),
+      );
+    },
+    [dispatch, updateTaskStatus],
+  );
+
+  const onMoveConflict = useCallback(
+    (taskId: string, result: In_TaskStatusChangeResult) => {
+      updateTaskStatus(taskId, result.task_status_id, result);
+      dispatch(
+        pushToast({
+          title: 'Task status was updated elsewhere',
+          description: 'The board has been reconciled with the latest server data.',
+          variant: 'error',
+        }),
+      );
+    },
+    [dispatch, updateTaskStatus],
+  );
+
+  const onMoveConfirm = useCallback(
+    (taskId: string, result: In_TaskStatusChangeResult) => {
+      updateTaskStatus(taskId, result.task_status_id, result);
+    },
+    [updateTaskStatus],
+  );
+
+  const onMoveRetry = useCallback(
+    (taskId: string, statusId: string) => updateTaskStatus(taskId, statusId),
+    [updateTaskStatus],
+  );
+
+  const onMoveSettled = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: taskKeys.tracking(projectId ?? ''),
+    });
+  }, [projectId, queryClient]);
+
+  const moveQueue = useTaskMoveQueue({
+    send: sendTaskMove,
+    onRollback: onMoveRollback,
+    onConflict: onMoveConflict,
+    onConfirm: onMoveConfirm,
+    onRetry: onMoveRetry,
+    onSettled: onMoveSettled,
+  });
+  const {
+    enqueue: enqueueTaskMove,
+    retry: retryTaskMove,
+    savingTaskIds,
+    retryableTaskIds,
+  } = moveQueue;
+
+  const handleTaskMove = useCallback(
+    (
+      taskId: string,
+      currentStatusId: string,
+      targetStatusId: string,
+      expectedVersion: number,
+    ) => {
+      updateTaskStatus(taskId, targetStatusId);
+      enqueueTaskMove(
+        taskId,
+        currentStatusId,
+        expectedVersion,
+        targetStatusId,
+      );
+    },
+    [enqueueTaskMove, updateTaskStatus],
+  );
 
   // ─── Filtered Tasks ─────────────────────────────────────────────────────────
   const filteredTasks = useMemo(() => {
@@ -367,6 +506,10 @@ export function TaskTrackingPage() {
               statuses={statusesQuery.data ?? []}
               onTaskClick={goToTaskDetail}
               onCreateTask={openNewTaskModal}
+              onMoveTask={handleTaskMove}
+              savingTaskIds={savingTaskIds}
+              retryableTaskIds={retryableTaskIds}
+              onRetryTaskMove={retryTaskMove}
             />
           ) : (
             <TimelineScreen tasks={filteredTasks} onTaskClick={goToTaskDetail} />

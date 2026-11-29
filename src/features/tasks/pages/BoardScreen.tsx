@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type {
   In_TaskStatusSummary,
@@ -11,6 +11,15 @@ export interface BoardScreenProps {
   statuses: In_TaskStatusSummary[];
   onTaskClick: (taskId: string) => void;
   onCreateTask: (statusId?: string) => void;
+  onMoveTask: (
+    taskId: string,
+    currentStatusId: string,
+    targetStatusId: string,
+    expectedVersion: number,
+  ) => void;
+  savingTaskIds: ReadonlySet<string>;
+  retryableTaskIds: ReadonlySet<string>;
+  onRetryTaskMove: (taskId: string) => void;
 }
 
 export function BoardScreen({
@@ -18,11 +27,41 @@ export function BoardScreen({
   statuses,
   onTaskClick,
   onCreateTask,
+  onMoveTask,
+  savingTaskIds,
+  retryableTaskIds,
+  onRetryTaskMove,
 }: BoardScreenProps) {
+  const [draggedTask, setDraggedTask] = useState<{
+    id: string;
+    statusId: string;
+    version: number;
+  } | null>(null);
+  const [dragOverStatusId, setDragOverStatusId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  const moveTask = (
+    taskId: string,
+    currentStatusId: string,
+    targetStatusId: string,
+    expectedVersion: number,
+  ) => {
+    if (!targetStatusId || currentStatusId === targetStatusId) return;
+    const targetStatus = statuses.find((status) => status.id === targetStatusId);
+    console.log( `Target status : ${targetStatus}`)
+    onMoveTask(taskId, currentStatusId, targetStatusId, expectedVersion);
+    setAnnouncement(
+      targetStatus
+        ? `Task moved to ${targetStatus.name}.`
+        : 'Task status updated.',
+    );
+  };
+
   const tasksByStatus = useMemo(() => {
     const grouped = new Map<string, In_TaskTrackingItem[]>();
     for (const task of tasks) {
-      const statusId = task.task_status?.id ?? 'unassigned';
+      const statusId =
+        task.task_status_id ?? task.task_status?.id ?? 'unassigned';
       const statusTasks = grouped.get(statusId) ?? [];
       statusTasks.push(task);
       grouped.set(statusId, statusTasks);
@@ -32,6 +71,9 @@ export function BoardScreen({
 
   return (
     <div className="flex items-start gap-4 overflow-x-auto pb-4">
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </p>
       {statuses.map((status) => {
         const columnTasks = tasksByStatus.get(status.id) ?? [];
         const dotColor = status.color_code || '#6366f1';
@@ -39,7 +81,35 @@ export function BoardScreen({
         return (
           <div
             key={status.id}
-            className="flex w-[290px] sm:w-[305px] shrink-0 flex-col gap-3"
+            className={`flex w-[290px] sm:w-[305px] shrink-0 flex-col gap-3 rounded-xl ${
+              dragOverStatusId === status.id ? 'bg-brand-50/70 dark:bg-brand-950/20' : ''
+            }`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              setDragOverStatusId(status.id);
+            }}
+            onDragLeave={(event) => {
+              const nextTarget = event.relatedTarget;
+              if (
+                !(nextTarget instanceof Node) ||
+                !event.currentTarget.contains(nextTarget)
+              ) {
+                setDragOverStatusId(null);
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const taskId = event.dataTransfer.getData('text/plain');
+              const task = draggedTask?.id === taskId ? draggedTask : null;
+              console.log(`Task ID: ${taskId}.`)
+              console.log(`Task Dragged ${task}`)
+              if (task) {
+                moveTask(task.id, task.statusId, status.id, task.version);
+              }
+              setDraggedTask(null);
+              setDragOverStatusId(null);
+            }}
           >
             <div className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 shadow-2xs dark:border-gray-800 dark:bg-gray-900">
               <div className="flex items-center gap-2 min-w-0">
@@ -64,12 +134,27 @@ export function BoardScreen({
               </button>
             </div>
 
-            <div className="flex flex-col gap-2.5">
+            <div className="flex min-h-20 flex-col gap-2.5 rounded-xl">
               {columnTasks.map((task) => (
                 <TaskBoardCard
                   key={task.id}
                   task={task}
                   onClick={() => onTaskClick(task.id)}
+                  onDragStart={(event) => {
+                    const currentStatusId =
+                      task.task_status_id ?? task.task_status?.id ?? '';
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', task.id);
+                    setDraggedTask({
+                      id: task.id,
+                      statusId: currentStatusId,
+                      version: task.version,
+                    });
+                  }}
+                  onDragEnd={() => setDraggedTask(null)}
+                  isSaving={savingTaskIds.has(task.id)}
+                  canRetry={retryableTaskIds.has(task.id)}
+                  onRetry={() => onRetryTaskMove(task.id)}
                 />
               ))}
             </div>

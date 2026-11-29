@@ -55,10 +55,17 @@ export const taskDetail = z
     mom_date: z.string().optional().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
+    version: z.number().optional(),
   })
   .passthrough();
 
 export const SchemaValidateTask = {
+  changeStatusResult: z.object({
+    id: z.string(),
+    task_status_id: z.string(),
+    version: z.number(),
+    updated_at: z.string(),
+  }),
   task: z
     .object({
       project_id: z.string().min(1, 'Project is required'),
@@ -104,6 +111,8 @@ export const SchemaValidateTask = {
       id: z.string(),
       created_at: z.string(),
       updated_at: z.string(),
+      task_status_id: z.string().optional().nullable(),
+      version: z.number(),
       task_type: taskTypeRefSchema.optional().nullable(),
       task_status: taskStatusRefSchema.optional().nullable(),
       task_assigners: z
@@ -156,3 +165,7 @@ export interface In_TaskMutationPayload {
   mom_number?: string | null;
   mom_date?: string | null;
 }
+
+export type In_TaskStatusChangeResult = z.infer<
+  typeof SchemaValidateTask.changeStatusResult
+>;
