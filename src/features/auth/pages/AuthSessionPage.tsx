@@ -1,308 +1,425 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { LogOut, RefreshCw, Search, ShieldCheck } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { ENV } from '@/config/env-config';
-import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { clearSession, setCurrentUser, setTokens } from '@/store/slices/auth-slice';
-import { pushToast } from '@/store/slices/ui-slice';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  authApi
-} from '../api/auth-api';
+  Bell,
+  CircleAlert,
+  FileClock,
+  Pencil,
+  Save,
+  ShieldCheck,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/Button';
+import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { Input } from '@/components/ui/FormControls';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { setCurrentUser } from '@/store/slices/auth-slice';
+import { pushToast } from '@/store/slices/ui-slice';
+import type { In_AuthProfile } from '@/types/api-type';
+import { authApi } from '../api/auth-api';
+import {
+  SchemaValidateAuth,
+  type FormPayloadAuth,
+} from '../schemas/auth-schema';
+
+type SettingsSection = 'profile' | 'role-permission' | 'notification' | 'log-activities';
+
+interface ActivityLogEntry {
+  id: string;
+  activity: string;
+  details: string;
+  timestamp: string;
+}
+
+const SETTINGS_SECTIONS: Array<{
+  id: SettingsSection;
+  label: string;
+  icon: typeof UserRound;
+}> = [
+  { id: 'profile', label: 'Profile', icon: UserRound },
+  { id: 'role-permission', label: 'Role Permission', icon: ShieldCheck },
+  { id: 'notification', label: 'Notification', icon: Bell },
+  { id: 'log-activities', label: 'Log Activities', icon: FileClock },
+];
+
+const EMPTY_ACTIVITIES: ActivityLogEntry[] = [];
+
+const ACTIVITY_COLUMNS: DataTableColumn<ActivityLogEntry>[] = [
+  {
+    key: 'activity',
+    header: 'Activity',
+    render: (row) => row.activity,
+  },
+  {
+    key: 'details',
+    header: 'Details',
+    render: (row) => row.details,
+  },
+  {
+    key: 'timestamp',
+    header: 'Date',
+    render: (row) => row.timestamp,
+  },
+];
 
 export function AuthSessionPage() {
-  const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const authState = useAppSelector((s) => s.auth);
+  const authState = useAppSelector((state) => state.auth);
+  const [activeSection, setActiveSection] =
+    useState<SettingsSection>('profile');
   const [permissionSearch, setPermissionSearch] = useState('');
+  const [isEditing, setIsEditing] = useState(false);
 
   const meQuery = authApi.query.useGetProfile(true);
-  const refreshMutation = authApi.mutation.useRefreshToken();
-  const logoutMutation = authApi.mutation.useLogout();
-
-  const handleSyncProfile = async () => {
-    const result = await meQuery.refetch();
-    if (result.data) {
-      dispatch(setCurrentUser(result.data));
-      dispatch(
-        pushToast({
-          title: 'Profile refreshed',
-          description: 'Fetched latest session identity via GET /api/v1/auth/me.',
-          variant: 'success',
-        }),
-      );
-    }
-  };
-
-  const handleRotateToken = async () => {
-    if (!authState.refreshToken) {
-      dispatch(
-        pushToast({
-          title: 'No refresh token',
-          description: 'Sign in again to obtain a refresh token.',
-          variant: 'error',
-        }),
-      );
-      return;
-    }
-    try {
-      const nextTokens = await refreshMutation.mutateAsync(authState.refreshToken);
-      dispatch(setTokens(nextTokens));
-      const refreshedMe = await meQuery.refetch();
-      if (refreshedMe.data) {
-        dispatch(setCurrentUser(refreshedMe.data));
-      }
-      dispatch(
-        pushToast({
-          title: 'Token rotated',
-          description: 'Issued fresh tokens via POST /api/v1/auth/refersh-token.',
-          variant: 'success',
-        }),
-      );
-    } catch (err) {
-      dispatch(
-        pushToast({
-          title: 'Refresh failed',
-          description: err instanceof Error ? err.message : 'Could not rotate token.',
-          variant: 'error',
-        }),
-      );
-    }
-  };
-
-  const handleLogout = async () => {
-    await logoutMutation.mutateAsync();
-    dispatch(clearSession());
-    dispatch(
-      pushToast({
-        title: 'Logged out',
-        description: 'Session revoked via POST /api/v1/auth/logout.',
-        variant: 'info',
-      }),
-    );
-    navigate('/login', { replace: true });
-  };
-
+  const updateAccountMutation = authApi.mutation.useUpdateAccount();
   const activeUser = meQuery.data ?? authState.user;
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<FormPayloadAuth['Account']>({
+    resolver: zodResolver(SchemaValidateAuth.updateAccount),
+    defaultValues: { name: activeUser?.name ?? '' },
+  });
+
+  useEffect(() => {
+    if (activeUser && !isEditing) {
+      reset({ name: activeUser.name });
+    }
+  }, [activeUser, isEditing, reset]);
 
   const filteredPermissions = useMemo(() => {
     const permissions = activeUser?.permissions ?? [];
-    const q = permissionSearch.trim().toLowerCase();
-    if (!q) return permissions;
+    const query = permissionSearch.trim().toLowerCase();
+    if (!query) return permissions;
     return permissions.filter(
-      (p) => p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q),
+      (permission) =>
+        permission.name.toLowerCase().includes(query) ||
+        permission.id.toLowerCase().includes(query),
     );
   }, [activeUser?.permissions, permissionSearch]);
+
+  const beginEditing = () => {
+    if (!activeUser) return;
+    reset({ name: activeUser.name });
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    if (activeUser) reset({ name: activeUser.name });
+    setIsEditing(false);
+  };
+
+  const saveProfile = handleSubmit(async (values) => {
+    try {
+      await updateAccountMutation.mutateAsync({ name: values.name.trim() });
+      if (activeUser) {
+        dispatch(setCurrentUser({ ...activeUser, name: values.name.trim() }));
+      }
+      setIsEditing(false);
+      dispatch(
+        pushToast({
+          title: 'Profile updated',
+          description: 'Your profile information has been saved.',
+          variant: 'success',
+        }),
+      );
+    } catch (error) {
+      dispatch(
+        pushToast({
+          title: 'Profile update failed',
+          description:
+            error instanceof Error ? error.message : 'Unable to save profile.',
+          variant: 'error',
+        }),
+      );
+    }
+  });
+
+  const renderProfileContent = (user: In_AuthProfile) => (
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-6">
+      <div className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+            Personal Information
+          </h2>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            View and manage your account information.
+          </p>
+        </div>
+        {isEditing ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={cancelEditing}
+              disabled={updateAccountMutation.isPending}
+            >
+              <X className="h-3.5 w-3.5" />
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="profile-edit-form"
+              size="sm"
+              isLoading={updateAccountMutation.isPending}
+            >
+              <Save className="h-3.5 w-3.5" />
+              Save
+            </Button>
+          </div>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={beginEditing}
+            disabled={!activeUser}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit
+          </Button>
+        )}
+      </div>
+
+      <form
+        id="profile-edit-form"
+        onSubmit={saveProfile}
+        className="grid gap-4 pt-5 sm:grid-cols-2"
+      >
+        <Input label="User ID" value={user.id} readOnly />
+        <Input
+          label="Name"
+          readOnly={!isEditing}
+          error={isEditing ? errors.name?.message : undefined}
+          {...register('name')}
+        />
+        <Input label="Email" value={user.email} readOnly />
+        <Input label="NIP" value={user.nip ?? '—'} readOnly />
+        <Input
+          label="Account Status"
+          value={`${user.is_active ? 'Active' : 'Inactive'} · ${
+            user.is_email_verified ? 'Email Verified' : 'Pending Verification'
+          } · ${user.is_login ? 'Online' : 'Offline'}`}
+          readOnly
+        />
+        <Input
+          label="Last Login"
+          value={
+            user.last_login_at
+              ? new Date(user.last_login_at).toLocaleString()
+              : '—'
+          }
+          readOnly
+        />
+        <Input
+          label="Assigned Roles"
+          value={
+            user.roles.length
+              ? user.roles
+                  .map((role) => `${role.name} (${role.permissions.length} perms)`)
+                  .join(' · ')
+              : 'None'
+          }
+          readOnly
+          className="sm:col-span-2"
+        />
+      </form>
+    </section>
+  );
+
+  const renderPermissionsContent = (user: In_AuthProfile) => (
+    <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-6">
+      <div className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+            Effective Permissions ({user.permissions.length})
+          </h2>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            Permissions resolved from your assigned roles.
+          </p>
+        </div>
+        <div className="w-full sm:w-64">
+          <Input
+            label="Search permissions"
+            type="search"
+            placeholder="Filter by name or ID..."
+            value={permissionSearch}
+            onChange={(event) => setPermissionSearch(event.target.value)}
+          />
+        </div>
+      </div>
+
+      {filteredPermissions.length === 0 ? (
+        <p className="mt-5 text-sm text-gray-500 dark:text-gray-400">
+          {permissionSearch
+            ? `No permissions match "${permissionSearch}".`
+            : 'No effective permissions assigned.'}
+        </p>
+      ) : (
+        <div className="mt-5 max-h-[32rem] overflow-auto rounded-xl border border-gray-200 dark:border-gray-800">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 border-b border-gray-200 bg-gray-50 text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Permission Name
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Permission ID
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              {filteredPermissions.map((permission) => (
+                <tr
+                  key={permission.id}
+                  className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02]"
+                >
+                  <td className="px-4 py-3 font-mono text-gray-900 dark:text-white/90">
+                    {permission.name}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                    {permission.id}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Authentication & Session"
-        description="Inspect the authenticated user profile, assigned roles & permissions, or rotate active Bearer tokens."
-        apiPrefix="/api/v1/auth · me · refersh-token · logout"
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void handleSyncProfile()}
-              isLoading={meQuery.isFetching}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Verify /auth/me
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => void handleRotateToken()}
-              isLoading={refreshMutation.isPending}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Rotate Token
-            </Button>
-            <Button
-              variant="danger"
-              size="sm"
-              onClick={() => void handleLogout()}
-              isLoading={logoutMutation.isPending}
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Logout
-            </Button>
-          </>
-        }
+        title="Profile"
+        description="Manage your profile, permissions, notifications and activity."
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-          <h2 className="font-display text-base font-semibold text-gray-900 dark:text-white/90">
-            Authenticated Identity
-          </h2>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Live payload returned by <span className="font-mono">GET /api/v1/auth/me</span>
-          </p>
-
-          {meQuery.isLoading && !activeUser ? (
-            <div className="mt-4 space-y-2">
-              <div className="h-4 w-48 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
-              <div className="h-4 w-64 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
-              <div className="h-4 w-56 animate-pulse rounded bg-gray-100 dark:bg-gray-800" />
-            </div>
-          ) : activeUser ? (
-            <dl className="mt-5 divide-y divide-gray-100 text-xs dark:divide-gray-800">
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-gray-500 dark:text-gray-400">User ID</dt>
-                <dd className="truncate font-mono text-gray-900 dark:text-white/90">
-                  {activeUser.id}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">Name</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">
-                  {activeUser.name}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">Email</dt>
-                <dd className="text-slate-900 dark:text-slate-100">{activeUser.email}</dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">NIP</dt>
-                <dd className="font-mono text-slate-900 dark:text-slate-100">
-                  {activeUser.nip ?? '—'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">Account Status</dt>
-                <dd className="font-medium text-slate-900 dark:text-slate-100">
-                  {activeUser.is_active ? 'Active' : 'Inactive'} ·{' '}
-                  {activeUser.is_email_verified ? 'Email Verified' : 'Pending Verification'} ·{' '}
-                  {activeUser.is_login ? 'Online' : 'Offline'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">Last Login</dt>
-                <dd className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                  {activeUser.last_login_at
-                    ? new Date(activeUser.last_login_at).toLocaleString()
-                    : '—'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-slate-500 dark:text-slate-400">Assigned Roles</dt>
-                <dd className="text-right font-medium text-slate-900 dark:text-slate-100">
-                  {activeUser.roles.length > 0
-                    ? activeUser.roles
-                        .map((r) => `${r.name} (${r.permissions.length} perms)`)
-                        .join(' · ')
-                    : 'None'}
-                </dd>
-              </div>
-            </dl>
-          ) : null}
-        </section>
-
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-          <h2 className="font-display text-base font-semibold text-gray-900 dark:text-white/90">
-            Session Credentials
-          </h2>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Active <span className="font-mono">{authState.tokenType ?? 'Bearer'}</span> token
-            metadata returned by <span className="font-mono">POST /api/v1/auth/login</span>
-          </p>
-
-          <dl className="mt-5 divide-y divide-gray-100 text-xs dark:divide-gray-800">
-            <div className="flex justify-between py-2.5">
-              <dt className="text-slate-500 dark:text-slate-400">Token Type</dt>
-              <dd className="font-mono text-slate-800 dark:text-slate-200">
-                {authState.tokenType ?? 'Bearer'}
-              </dd>
-            </div>
-            <div className="py-2.5 space-y-1">
-              <dt className="text-slate-500 dark:text-slate-400">Access Token</dt>
-              <dd className="max-h-24 overflow-y-auto break-all font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                {authState.accessToken ?? '—'}
-              </dd>
-            </div>
-            <div className="py-2.5 space-y-1">
-              <dt className="text-slate-500 dark:text-slate-400">Refresh Token</dt>
-              <dd className="max-h-24 overflow-y-auto break-all font-mono text-[11px] text-slate-800 dark:text-slate-200">
-                {authState.refreshToken ?? '—'}
-              </dd>
-            </div>
-            <div className="flex justify-between py-2.5">
-              <dt className="text-slate-500 dark:text-slate-400">Token Expires At (JWT exp)</dt>
-              <dd className="font-mono tabular-nums text-slate-800 dark:text-slate-200">
-                {authState.expiresAt ? new Date(authState.expiresAt).toLocaleString() : '—'}
-              </dd>
-            </div>
-            <div className="flex justify-between py-2.5">
-              <dt className="text-slate-500 dark:text-slate-400">Active Environment</dt>
-              <dd className="font-mono text-slate-800 dark:text-slate-200">
-                {ENV.ENVIRONMENT} ({ENV.ENV_FILE})
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </div>
-
-      {activeUser && (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-white/[0.03]">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="font-display text-base font-semibold text-gray-900 dark:text-white/90">
-                Effective Permissions ({activeUser.permissions.length})
-              </h2>
-              <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                Aggregated permission grants resolved from assigned roles in{' '}
-                <span className="font-mono">/auth/me</span>
-              </p>
-            </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
-              <input
-                type="search"
-                value={permissionSearch}
-                onChange={(e) => setPermissionSearch(e.target.value)}
-                placeholder="Filter permissions..."
-                aria-label="Filter permissions"
-                className="h-9 w-full rounded-lg border border-gray-200 bg-gray-50 pl-8 pr-3 text-xs text-gray-900 placeholder:text-gray-400 focus:border-brand-300 focus:bg-white focus:outline-none focus:ring-3 focus:ring-brand-500/10 dark:border-gray-800 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-700"
-              />
-            </div>
+      <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <nav
+          aria-label="Profile settings"
+          className="h-fit rounded-2xl border border-gray-200 bg-white p-2 dark:border-gray-800 dark:bg-gray-900"
+        >
+          <div className="flex gap-1 overflow-x-auto lg:flex-col">
+            {SETTINGS_SECTIONS.map((section) => {
+              const Icon = section.icon;
+              const isSelected = activeSection === section.id;
+              return (
+                <button
+                  key={section.id}
+                  type="button"
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={() => setActiveSection(section.id)}
+                  className={`inline-flex min-w-fit items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                    isSelected
+                      ? 'bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-white'
+                      : 'text-gray-600 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-white/[0.04]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {section.label}
+                </button>
+              );
+            })}
           </div>
+        </nav>
 
-          {filteredPermissions.length === 0 ? (
-            <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">
-              No permissions match &ldquo;{permissionSearch}&rdquo;.
-            </p>
-          ) : (
-            <div className="mt-4 max-h-64 overflow-y-auto rounded-xl border border-gray-200 dark:border-gray-800">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 border-b border-gray-200 bg-gray-50 text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">Permission Name</th>
-                    <th className="px-4 py-2.5 font-medium">Permission ID</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {filteredPermissions.map((perm) => (
-                    <tr key={perm.id} className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02]">
-                      <td className="px-4 py-2.5 font-mono text-gray-900 dark:text-white/90">
-                        {perm.name}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {perm.id}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+        <div
+          role="region"
+          className="min-w-0"
+          aria-label={
+            SETTINGS_SECTIONS.find((section) => section.id === activeSection)
+              ?.label
+          }
+        >
+          {activeSection === 'profile' &&
+            (activeUser ? (
+              renderProfileContent(activeUser)
+            ) : meQuery.isLoading ? (
+              <div className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+                {[0, 1, 2, 3].map((item) => (
+                  <div
+                    key={item}
+                    className="h-10 animate-pulse rounded-xl bg-gray-100 dark:bg-gray-800"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900/50 dark:bg-red-950/30">
+                <div className="flex items-start gap-3 text-red-700 dark:text-red-300">
+                  <CircleAlert className="mt-0.5 h-5 w-5 shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold">Unable to load profile</p>
+                    <p className="mt-1 text-xs">
+                      {meQuery.error instanceof Error
+                        ? meQuery.error.message
+                        : 'Your profile could not be loaded.'}
+                    </p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-3"
+                      onClick={() => void meQuery.refetch()}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+
+          {activeSection === 'role-permission' &&
+            (activeUser ? (
+              renderPermissionsContent(activeUser)
+            ) : (
+              <div className="rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
+                {meQuery.isLoading ? 'Loading effective permissions...' : 'Profile data is unavailable.'}
+              </div>
+            ))}
+
+          {activeSection === 'notification' && (
+            <section className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+              <div className="flex items-center gap-3">
+                <Bell className="h-5 w-5 text-gray-400" />
+                <div>
+                  <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                    Notification
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Notification preferences are not available yet.
+                  </p>
+                </div>
+              </div>
+            </section>
           )}
-        </section>
-      )}
+
+          {activeSection === 'log-activities' && (
+            <section className="space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                  Log Activities
+                </h2>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Recent account activity.
+                </p>
+              </div>
+              <DataTable
+                data={EMPTY_ACTIVITIES}
+                columns={ACTIVITY_COLUMNS}
+                getRowKey={(activity) => activity.id}
+                emptyTitle="No activity yet"
+                emptyDescription="Activity records will appear here when activity logging is available."
+              />
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

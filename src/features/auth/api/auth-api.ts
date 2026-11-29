@@ -121,7 +121,7 @@ export const authApi = {
       const queryClient = useQueryClient();
       return useMutation({
         mutationFn: async (
-          refreshToken: string,
+          refreshToken: string | null,
         ): Promise<In_AuthTokenPayload> => {
           const res = await httpRequest<unknown>(
             getApiUrl(API_ENDPOINTS.AUTH.REFRESH_TOKEN),
@@ -134,6 +134,26 @@ export const authApi = {
           return SchemaValidateAuth.authToken.parse(res.data);
         },
         onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: authKeys.me() });
+        },
+      });
+    },
+    useUpdateAccount: () => {
+      const queryClient = useQueryClient();
+      return useMutation({
+        mutationFn: async (values: FormPayloadAuth['Account']) => {
+          await httpRequest<unknown>(
+            getApiUrl(API_ENDPOINTS.AUTH.UPDATE_ACCOUNT),
+            {
+              method: 'PUT',
+              body: values,
+            },
+          );
+        },
+        onSuccess: (_data, values) => {
+          queryClient.setQueryData<In_AuthProfile>(authKeys.me(), (current) =>
+            current ? { ...current, name: values.name } : current,
+          );
           void queryClient.invalidateQueries({ queryKey: authKeys.me() });
         },
       });

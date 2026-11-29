@@ -40,7 +40,7 @@ export const ADMIN_ROUTE_LIST: readonly In_AdminRouteNode[] = [
       },
       {
         id: "auth-session",
-        label: "Auth & Session",
+        label: "Settings",
         path: slashed(ROUTE_PATH_LIST.OVERVIEW.AUTH_SESSION),
         title: "Authentication & Session",
         description:

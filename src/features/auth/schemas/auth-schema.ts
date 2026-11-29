@@ -39,6 +39,9 @@ export const SchemaValidateAuth = {
         access_token: z.string().min(1),
         refresh_token: z.string().min(1),
     }),
+    updateAccount: z.object({
+        name: z.string().trim().min(2, 'Name must be at least 2 characters').max(150),
+    }),
     authPermissionItem: permissionItem,
     authRoleItem:  z.object({
         id: z.string(),
@@ -73,6 +76,7 @@ export type FormPayloadAuth = {
   Register: z.infer<typeof SchemaValidateAuth.register>;
   ForgotPassword: z.infer<typeof SchemaValidateAuth.forgotPassword>;
   ResetPassword: z.infer<typeof SchemaValidateAuth.resetPassword>;
+  Account: z.infer<typeof SchemaValidateAuth.updateAccount>;
 };
 
 

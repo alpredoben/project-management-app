@@ -13,7 +13,8 @@ export const API_ENDPOINTS  = {
         REFRESH_TOKEN: 'auth/refresh-token',
         RESET_PASSWORD: 'auth/reset-password',
         LOGOUT: 'auth/logout',
-        PROFILE: 'auth/me' 
+        PROFILE: 'auth/me',
+        UPDATE_ACCOUNT: 'auth/update-account',
     },
     ROLE: {
         LIST: 'role/list',
