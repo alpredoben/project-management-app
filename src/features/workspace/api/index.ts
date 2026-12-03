@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { httpRequest } from "@/shared/libs/http";
-import type { In_PaginatedResult, In_QueryParam, In_Workspace } from "@/types/api-type";
+import type { In_PaginatedResult, In_QueryParam, In_Workspace, In_WorkspaceList } from "@/types/api-type";
 import { API_ENDPOINTS, getApiUrl } from "@/config/api-config";
 import {
   SchemaValidateWorkspace,
@@ -54,12 +54,12 @@ export const workspaceApi = {
         queryKey: workspaceKeys.list(params),
         queryFn: async ({
           signal,
-        }): Promise<In_PaginatedResult<In_Workspace>> => {
+        }): Promise<In_PaginatedResult<In_WorkspaceList>> => {
           const qs = buildQueryString(params);
           const endpoint = `${getApiUrl(API_ENDPOINTS.WORKSPACE.LIST)}${qs}`;
           const res = await httpRequest<unknown>(endpoint, { signal });
           const items = z
-            .array(SchemaValidateWorkspace.workspaceDetail)
+            .array(SchemaValidateWorkspace.workspaceList)
             .parse(res.data);
           const pagination = res.meta?.pagination
             ? SchemaValidateWorkspace.paginationMeta.parse(res.meta.pagination)

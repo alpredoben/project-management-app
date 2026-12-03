@@ -5,7 +5,6 @@ import {
   CalendarClock,
   CircleAlert,
   ExternalLink,
-  Globe,
   ImageIcon,
   Tag,
 } from 'lucide-react';
@@ -239,12 +238,6 @@ export function WorkspaceDetailPage() {
             icon={<Tag className="h-4 w-4" />}
             label="Name"
             value={data.name}
-          />
-          <DetailField
-            icon={<Globe className="h-4 w-4" />}
-            label="Slug"
-            value={data.slug}
-            mono
           />
           <DetailField
             icon={<ImageIcon className="h-4 w-4" />}

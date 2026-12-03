@@ -21,6 +21,21 @@ export const workspaceDetail = z.object({
     .transform((v) => v ?? null),
   created_at: z.string(),
   updated_at: z.string(),
+  member_count: z.number(),
+});
+
+export const workspaceList = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  member_count: z.number(),
+  logo_url: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  created_at: z.string(),
+  updated_at: z.string(),
 });
 
 export const SchemaValidateWorkspace = {
@@ -39,6 +54,7 @@ export const SchemaValidateWorkspace = {
     has_previous_page: z.boolean(),
   }),
   workspaceDetail,
+  workspaceList
 };
 
 export type FormPayloadWorkspace = {

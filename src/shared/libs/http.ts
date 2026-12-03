@@ -55,10 +55,10 @@ export interface RequestOptions {
   headers?: Record<string, string>;
 }
 
-export async function httpRequest<T>(
+async function fetchWithAuth(
   url: string,
   options: RequestOptions = {},
-): Promise<In_ApiEnvelope<T>> {
+): Promise<Response> {
   const { method = 'GET', body, skipAuth = false, signal, headers: extraHeaders } = options;
 
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -99,6 +99,14 @@ export async function httpRequest<T>(
     }
   }
 
+  return response;
+}
+
+export async function httpRequest<T>(
+  url: string,
+  options: RequestOptions = {},
+): Promise<In_ApiEnvelope<T>> {
+  const response = await fetchWithAuth(url, options);
   let parsed:
     | In_ApiEnvelope<T>
     | { success?: boolean; message?: string; code?: string; data?: unknown }
@@ -116,4 +124,34 @@ export async function httpRequest<T>(
   }
 
   return parsed as In_ApiEnvelope<T>;
+}
+
+export async function httpDownload(
+  url: string,
+  options: Omit<RequestOptions, 'body'> = {},
+): Promise<Blob> {
+  const response = await fetchWithAuth(url, options);
+  if (!response.ok) {
+    let parsed:
+      | { message?: string; code?: string; data?: unknown }
+      | null;
+    try {
+      parsed = (await response.json()) as {
+        message?: string;
+        code?: string;
+        data?: unknown;
+      };
+    } catch {
+      parsed = null;
+    }
+
+    throw new ApiError(
+      parsed?.message ?? `Request failed with status ${response.status}`,
+      response.status,
+      parsed?.code ?? 'HTTP_ERROR',
+      parsed?.data,
+    );
+  }
+
+  return response.blob();
 }

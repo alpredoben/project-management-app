@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -6,17 +6,22 @@ import {
   ArrowLeft,
   Calendar,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   CheckSquare,
   CircleAlert,
   Clock,
+  Download,
   FileText,
   Flag,
   FolderKanban,
   GitBranch,
   Hash,
+  Paperclip,
   Pencil,
   Tag,
   Trash2,
+  UploadCloud,
   User,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -30,6 +35,11 @@ import { pushToast } from "@/store/slices/ui-slice";
 import { formatDate, slashed } from "@/shared/libs/helper";
 import { ROUTE_PATH_LIST } from "@/shared/constants";
 import { taskApi } from "../api";
+import {
+  downloadTaskAttachment,
+  taskAttachmentApi,
+  type In_TaskAttachment,
+} from "../api/task-attachments";
 import { SchemaValidateTask, type FormPayloadTask } from "../schemas";
 import { projectApi } from "@/features/projects/api";
 import { milestoneApi } from "@/features/milestone/api";
@@ -53,6 +63,33 @@ const PRIORITY_STYLES: Record<string, string> = {
   high: "border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800/70 dark:bg-orange-950/40 dark:text-orange-300",
   urgent:
     "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300",
+};
+
+const ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024;
+const ATTACHMENT_EXTENSIONS = [
+  ".pdf",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx",
+  ".txt",
+  ".csv",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".zip",
+];
+
+const formatFileSize = (size?: number | string | null): string => {
+  const bytes = Number(size);
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
 function PriorityBadge({ priority }: { priority?: string | null }) {
@@ -166,11 +203,44 @@ export function TaskDetailPage() {
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isAttachmentDeleteOpen, setIsAttachmentDeleteOpen] = useState(false);
+  const [attachmentToDelete, setAttachmentToDelete] =
+    useState<In_TaskAttachment | null>(null);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentFileError, setAttachmentFileError] = useState<string | null>(
+    null,
+  );
+  const [isAttachmentDragging, setIsAttachmentDragging] = useState(false);
+  const [attachmentPage, setAttachmentPage] = useState(1);
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<
+    string | null
+  >(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   // ─── Queries & Mutations ────────────────────────────────────────────────────
   const findQuery = taskApi.query.useFindById(id ?? null);
   const updateMutation = taskApi.mutation.useUpdate();
   const deleteMutation = taskApi.mutation.useDelete();
+  const attachmentListQuery = taskAttachmentApi.query.useFetchPaginationList({
+    taskId: id ?? "",
+    page: attachmentPage,
+    limit: 10,
+  });
+  const uploadAttachmentMutation = taskAttachmentApi.mutation.useUpload();
+  const deleteAttachmentMutation = taskAttachmentApi.mutation.useDelete();
+
+  useEffect(() => {
+    setAttachmentPage(1);
+  }, [id]);
+
+  const attachmentTotalPages =
+    attachmentListQuery.data?.pagination?.total_pages;
+  useEffect(() => {
+    if (attachmentTotalPages && attachmentPage > attachmentTotalPages) {
+      setAttachmentPage(attachmentTotalPages);
+    }
+  }, [attachmentPage, attachmentTotalPages]);
 
   const projectsQuery = projectApi.query.useFetchPaginationList({ limit: 100 });
   const milestonesQuery = milestoneApi.query.useFetchPaginationList({
@@ -327,6 +397,114 @@ export function TaskDetailPage() {
     }
   };
 
+  const selectAttachmentFile = (file?: File) => {
+    if (!file) return;
+    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+    if (!ATTACHMENT_EXTENSIONS.includes(extension)) {
+      setAttachmentFile(null);
+      setAttachmentFileError(
+        `File type is not allowed. Use: ${ATTACHMENT_EXTENSIONS.join(", ")}.`,
+      );
+      return;
+    }
+    if (file.size > ATTACHMENT_MAX_SIZE) {
+      setAttachmentFile(null);
+      setAttachmentFileError("File size must not exceed 10 MB.");
+      return;
+    }
+    setAttachmentFile(file);
+    setAttachmentFileError(null);
+  };
+
+  const closeUploadModal = () => {
+    if (uploadAttachmentMutation.isPending) return;
+    setIsUploadOpen(false);
+    setAttachmentFile(null);
+    setAttachmentFileError(null);
+  };
+
+  const handleUploadAttachment = async () => {
+    if (!id || !attachmentFile) return;
+    try {
+      await uploadAttachmentMutation.mutateAsync({
+        taskId: id,
+        file: attachmentFile,
+      });
+      setAttachmentPage(1);
+      setIsUploadOpen(false);
+      setAttachmentFile(null);
+      setAttachmentFileError(null);
+      dispatch(
+        pushToast({
+          title: "File uploaded",
+          description: "The attachment has been added to this task.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to upload file",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    }
+  };
+
+  const handleDeleteAttachment = async () => {
+    if (!id || !attachmentToDelete) return;
+    try {
+      await deleteAttachmentMutation.mutateAsync({
+        taskId: id,
+        attachmentId: attachmentToDelete.id,
+      });
+      setIsAttachmentDeleteOpen(false);
+      setAttachmentToDelete(null);
+      dispatch(
+        pushToast({
+          title: "File deleted",
+          description: "The attachment has been removed from this task.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to delete file",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    }
+  };
+
+  const handleDownloadAttachment = async (attachment: In_TaskAttachment) => {
+    if (!id) return;
+    setDownloadingAttachmentId(attachment.id);
+    try {
+      const blob = await downloadTaskAttachment(id, attachment.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.file_name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to download file",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    } finally {
+      setDownloadingAttachmentId(null);
+    }
+  };
+
   // ─── Missing ID Guard ───────────────────────────────────────────────────────
   if (!id) {
     return (
@@ -423,6 +601,14 @@ export function TaskDetailPage() {
             >
               <Pencil className="h-4 w-4" />
               <span>Edit</span>
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setIsUploadOpen(true)}
+              className="gap-1.5"
+            >
+              <UploadCloud className="h-4 w-4" />
+              <span>Upload File</span>
             </Button>
             <Button
               variant="danger"
@@ -643,6 +829,241 @@ export function TaskDetailPage() {
         </div>
       </div>
 
+      {/* ─── Task File Attachments ──────────────────────────────────────────── */}
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900">
+        <div className="border-b border-gray-100 bg-gray-50/80 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.02]">
+          <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+            File Attachments
+          </h3>
+        </div>
+
+        {attachmentListQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-6">
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Failed to load attachments:{" "}
+              {attachmentListQuery.error.message}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void attachmentListQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : attachmentListQuery.isLoading ? (
+          <div className="space-y-3 p-6" aria-label="Loading attachments">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-white/[0.04]"
+              />
+            ))}
+          </div>
+        ) : (attachmentListQuery.data?.items.length ?? 0) === 0 ? (
+          <div className="p-8 text-center">
+            <Paperclip className="mx-auto h-6 w-6 text-gray-400" />
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              No files have been attached to this task.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {attachmentListQuery.data?.items.map((attachment) => (
+                <div
+                  key={attachment.id}
+                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                      <Paperclip className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-all text-sm font-medium text-gray-900 dark:text-white/90">
+                        {attachment.file_name}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {formatFileSize(attachment.file_size)}
+                        {attachment.created_at
+                          ? ` · ${formatDate(attachment.created_at)}`
+                          : ""}
+                      </p>
+                      {attachment.description && (
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          {attachment.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      isLoading={downloadingAttachmentId === attachment.id}
+                      disabled={downloadingAttachmentId !== null}
+                      onClick={() =>
+                        void handleDownloadAttachment(attachment)
+                      }
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => {
+                        setAttachmentToDelete(attachment);
+                        setIsAttachmentDeleteOpen(true);
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {attachmentListQuery.data?.pagination && (
+              <div className="flex flex-col gap-3 border-t border-gray-100 px-6 py-4 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Page{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {attachmentListQuery.data.pagination.current_page}
+                  </span>{" "}
+                  of{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {attachmentListQuery.data.pagination.total_pages}
+                  </span>{" "}
+                  · {attachmentListQuery.data.pagination.total_items} files
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !attachmentListQuery.data.pagination
+                        .has_previous_page || attachmentListQuery.isFetching
+                    }
+                    onClick={() =>
+                      setAttachmentPage((page) => Math.max(1, page - 1))
+                    }
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !attachmentListQuery.data.pagination.has_next_page ||
+                      attachmentListQuery.isFetching
+                    }
+                    onClick={() => setAttachmentPage((page) => page + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ─── Upload File Modal ──────────────────────────────────────────────── */}
+      <Modal
+        isOpen={isUploadOpen}
+        onClose={closeUploadModal}
+        title="Upload File"
+        description={`Add a single attachment to "${task.title}".`}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={closeUploadModal}
+              disabled={uploadAttachmentMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleUploadAttachment()}
+              isLoading={uploadAttachmentMutation.isPending}
+              disabled={!attachmentFile}
+            >
+              Save File
+            </Button>
+          </>
+        }
+      >
+        <input
+          ref={attachmentInputRef}
+          type="file"
+          accept={ATTACHMENT_EXTENSIONS.join(",")}
+          className="hidden"
+          onChange={(event) => {
+            selectAttachmentFile(event.currentTarget.files?.[0]);
+            event.currentTarget.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => attachmentInputRef.current?.click()}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setIsAttachmentDragging(true);
+          }}
+          onDragLeave={(event) => {
+            event.preventDefault();
+            setIsAttachmentDragging(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsAttachmentDragging(false);
+            selectAttachmentFile(event.dataTransfer.files[0]);
+          }}
+          className={`flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
+            isAttachmentDragging
+              ? "border-brand-500 bg-brand-50/60 dark:bg-brand-950/20"
+              : "border-gray-300 hover:border-brand-400 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-white/[0.02]"
+          }`}
+        >
+          <UploadCloud className="h-8 w-8 text-brand-500" />
+          {attachmentFile ? (
+            <>
+              <span className="mt-3 break-all text-sm font-semibold text-gray-800 dark:text-white/90">
+                {attachmentFile.name}
+              </span>
+              <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {formatFileSize(attachmentFile.size)} · Click or drop to replace
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="mt-3 text-sm font-semibold text-gray-800 dark:text-white/90">
+                Choose a file or drag and drop
+              </span>
+              <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Single file, maximum 10 MB
+              </span>
+            </>
+          )}
+        </button>
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          Allowed: {ATTACHMENT_EXTENSIONS.join(", ")}
+        </p>
+        {attachmentFileError && (
+          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+            {attachmentFileError}
+          </p>
+        )}
+      </Modal>
+
       {/* ─── Edit Task Modal ────────────────────────────────────────────────── */}
       <Modal
         isOpen={isEditOpen}
@@ -825,6 +1246,19 @@ export function TaskDetailPage() {
         description={`Are you sure you want to delete task "${task.title}"? This action cannot be undone.`}
         confirmLabel="Delete Task"
         isLoading={deleteMutation.isPending}
+      />
+      <ConfirmDialog
+        isOpen={isAttachmentDeleteOpen}
+        onClose={() => {
+          if (deleteAttachmentMutation.isPending) return;
+          setIsAttachmentDeleteOpen(false);
+          setAttachmentToDelete(null);
+        }}
+        onConfirm={() => void handleDeleteAttachment()}
+        title="Delete Attachment"
+        description={`Are you sure you want to delete "${attachmentToDelete?.file_name ?? "this file"}"? This action cannot be undone.`}
+        confirmLabel="Delete File"
+        isLoading={deleteAttachmentMutation.isPending}
       />
     </div>
   );

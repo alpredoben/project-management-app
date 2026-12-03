@@ -423,19 +423,16 @@ export function WorkspacePage() {
             <p className="font-semibold text-sm text-gray-900 dark:text-white/90 truncate">
               {row.name}
             </p>
-            <p className="font-mono text-xs text-gray-400 dark:text-gray-500 truncate">
-              {row.slug}
-            </p>
           </div>
         </div>
       ),
     },
     {
-      key: 'slug',
-      header: 'Slug',
+      key: 'member_count',
+      header: 'Total Members',
       render: (row) => (
         <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-mono font-medium text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-          {row.slug}
+          {row.member_count ? row.member_count : 0}
         </span>
       ),
     },

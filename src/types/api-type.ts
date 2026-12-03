@@ -163,6 +163,16 @@ export interface  In_Workspace {
   updated_at: string;
 };
 
+export interface  In_WorkspaceList {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  member_count: number;
+  created_at: string;
+  updated_at: string;
+};
+
 export type WorkspaceVisibility = 'private' | 'internal' | 'public';
 
 export interface In_ProjectType {
@@ -262,6 +272,7 @@ export interface In_Workspace {
   name: string;
   slug: string;
   logo_url: string | null;
+  member_count?: number |  null;
   created_at: string;
   updated_at: string;
 }

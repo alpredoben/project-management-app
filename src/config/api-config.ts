@@ -79,6 +79,12 @@ export const API_ENDPOINTS  = {
         DELETE: (id: string | null) => pathById('tasks/delete', id),
         CHANGE_STATUS: (id: string | null) => `tasks/${id}/change-status`,
     },
+    TASK_ATTACHMENTS: {
+        LIST: 'task-attachments/list',
+        UPLOAD: (taskId: string) => `task-attachments/task/${taskId}/file-attachment`,
+        FILE: (taskId: string, attachmentId: string) =>
+            `task-attachments/task/${taskId}/file-attachment/${attachmentId}`,
+    },
     WORKSPACE: {
         LIST: 'workspace/list',
         FIND: (id: string | null) => pathById('workspace/find', id),
