@@ -25,9 +25,10 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { DropdownSearch } from '@/components/ui/DropdownSearch';
-import { Input, Select, Textarea } from '@/components/ui/FormControls';
+import { Input, Select } from '@/components/ui/FormControls';
 import { Modal } from '@/components/ui/Modal';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { RichTextEditor } from '@/components/ui/RichTextEditor';
 import { useAppDispatch } from '@/store/hooks';
 import { pushToast } from '@/store/slices/ui-slice';
 import type { In_Task, T_SortOrder } from '@/types/api-type';
@@ -886,12 +887,20 @@ export function TaskPage() {
           />
 
           {/* Description */}
-          <Textarea
-            label="Description"
-            placeholder="Describe task scope, acceptance criteria, or technical notes..."
-            rows={3}
-            error={errors.description?.message}
-            {...register('description')}
+          <Controller
+            name="description"
+            control={control}
+            render={({ field }) => (
+              <RichTextEditor
+                label="Description"
+                placeholder="Describe task scope, acceptance criteria, or technical notes..."
+                hint="Supports rich text formatting. File upload disabled."
+                value={field.value ?? ''}
+                onChange={field.onChange}
+                error={errors.description?.message}
+                allowFileUpload={false}
+              />
+            )}
           />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,21 +9,28 @@ import {
   Calendar,
   CalendarDays,
   Check,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   Clock,
-  FolderKanban,
+  Download,
+  FileText,
   GitBranch,
   Kanban,
+  Paperclip,
   Pencil,
+  Plus,
   RotateCcw,
   Search,
   Tag,
   Trash2,
+  UploadCloud,
+  CheckSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DropdownSearch } from "@/components/ui/DropdownSearch";
-import { Input, Textarea } from "@/components/ui/FormControls";
+import { Input, Select, Textarea } from "@/components/ui/FormControls";
 import { Modal } from "@/components/ui/Modal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useAppDispatch } from "@/store/hooks";
@@ -35,10 +43,59 @@ import {
 import { cn } from "@/shared/libs/cn";
 import { ROUTE_PATH_LIST } from "@/shared/constants";
 import { projectApi } from "../api";
+import {
+  downloadProjectAttachment,
+  projectAttachmentApi,
+  type In_ProjectAttachment,
+} from "../api/project-attachments";
+import {
+  projectTaskMilestonesKeys,
+  useProjectTasksMilestones,
+} from "../api/tasks-milestones";
 import { SchemaValidateProject, type FormPayloadProject } from "../schemas";
 import { workspaceApi } from "@/features/workspace/api";
+import { taskApi } from "@/features/tasks/api";
+import { SchemaValidateTask, type FormPayloadTask } from "@/features/tasks/schemas";
+import { milestoneApi } from "@/features/milestone/api";
+import { taskTypeApi } from "@/features/master-data/task-types/api";
+import { taskStatusApi } from "@/features/master-data/task-status/api";
 import { projectStatusApi } from "@/features/master-data/project-status/api";
 import { projectTypeApi } from "@/features/master-data/project-types/api";
+
+const ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024;
+const ATTACHMENT_EXTENSIONS = [
+  ".pdf",
+  ".doc",
+  ".docx",
+  ".xls",
+  ".xlsx",
+  ".ppt",
+  ".pptx",
+  ".txt",
+  ".csv",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".zip",
+];
+
+const PRIORITY_OPTIONS = [
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "urgent", label: "Urgent" },
+];
+
+const formatFileSize = (size?: number | string | null): string => {
+  if (size === null || size === undefined) return "—";
+  const bytes = Number(size);
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
 
 // ─── Workspace Logo Preview Thumbnail ─────────────────────────────────────────
 
@@ -167,6 +224,7 @@ export function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
+  const queryClient = useQueryClient();
 
   // ─── Modals State ───────────────────────────────────────────────────────────
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -177,6 +235,51 @@ export function ProjectDetailPage() {
   const [isChangeTypeOpen, setIsChangeTypeOpen] = useState(false);
   const [selectedTypeId, setSelectedTypeId] = useState("");
   const [typeSearch, setTypeSearch] = useState("");
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
+  const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentFileError, setAttachmentFileError] = useState<string | null>(
+    null,
+  );
+  const [isAttachmentDragging, setIsAttachmentDragging] = useState(false);
+  const [attachmentPageState, setAttachmentPageState] = useState<{
+    projectId: string;
+    page: number;
+  }>(() => ({ projectId: id ?? "", page: 1 }));
+  const attachmentPage =
+    attachmentPageState.projectId === id ? attachmentPageState.page : 1;
+  const setAttachmentPage = (nextPage: number | ((page: number) => number)) => {
+    setAttachmentPageState((current) => {
+      const currentPage = current.projectId === id ? current.page : 1;
+      return {
+        projectId: id ?? "",
+        page:
+          typeof nextPage === "function" ? nextPage(currentPage) : nextPage,
+      };
+    });
+  };
+  const [attachmentToDelete, setAttachmentToDelete] =
+    useState<In_ProjectAttachment | null>(null);
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<
+    string | null
+  >(null);
+  const [tasksPageState, setTasksPageState] = useState<{
+    projectId: string;
+    page: number;
+  }>(() => ({ projectId: id ?? "", page: 1 }));
+  const tasksPage =
+    tasksPageState.projectId === id ? tasksPageState.page : 1;
+  const setTasksPage = (nextPage: number | ((page: number) => number)) => {
+    setTasksPageState((current) => {
+      const currentPage = current.projectId === id ? current.page : 1;
+      return {
+        projectId: id ?? "",
+        page:
+          typeof nextPage === "function" ? nextPage(currentPage) : nextPage,
+      };
+    });
+  };
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   // ─── Queries & Mutations ────────────────────────────────────────────────────
   const findQuery = projectApi.query.useFindById(id ?? null);
@@ -184,6 +287,20 @@ export function ProjectDetailPage() {
   const deleteMutation = projectApi.mutation.useDelete();
   const changeStatusMutation = projectApi.mutation.useChangeStatus();
   const changeTypeMutation = projectApi.mutation.useChangeType();
+  const attachmentListQuery =
+    projectAttachmentApi.query.useFetchPaginationList({
+      projectId: id ?? "",
+      page: attachmentPage,
+      limit: 10,
+    });
+  const uploadAttachmentMutation = projectAttachmentApi.mutation.useUpload();
+  const deleteAttachmentMutation = projectAttachmentApi.mutation.useDelete();
+  const createTaskMutation = taskApi.mutation.useCreate();
+  const tasksMilestonesQuery = useProjectTasksMilestones({
+    projectId: id ?? "",
+    page: tasksPage,
+    limit: 10,
+  });
 
   // Reference queries
   const workspacesQuery = workspaceApi.query.useFetchPaginationList({
@@ -195,6 +312,35 @@ export function ProjectDetailPage() {
   const typesQuery = projectTypeApi.query.useFetchPaginationList({
     limit: 100,
   });
+  const milestonesQuery = milestoneApi.query.useFetchPaginationList({
+    project_id: id ?? undefined,
+    limit: 100,
+  });
+  const taskTypesQuery = taskTypeApi.query.useFetchPaginationList({
+    limit: 100,
+  });
+  const taskStatusesQuery = taskStatusApi.query.useFetchPaginationList({
+    limit: 100,
+  });
+
+  const taskTypeOptions = useMemo(
+    () =>
+      taskTypesQuery.data?.items.map((taskType) => ({
+        value: taskType.id,
+        label: taskType.name,
+        subLabel: taskType.description || undefined,
+      })) ?? [],
+    [taskTypesQuery.data?.items],
+  );
+  const taskStatusOptions = useMemo(
+    () =>
+      taskStatusesQuery.data?.items.map((taskStatus) => ({
+        value: taskStatus.id,
+        label: taskStatus.name,
+        dotColor: taskStatus.color_code || "#6366f1",
+      })) ?? [],
+    [taskStatusesQuery.data?.items],
+  );
 
   const project = findQuery.data;
   const currentStatusId =
@@ -274,6 +420,83 @@ export function ProjectDetailPage() {
   } = useForm<FormPayloadProject["Project"]>({
     resolver: zodResolver(SchemaValidateProject.project) as never,
   });
+  const {
+    control: taskControl,
+    register: registerTask,
+    handleSubmit: handleTaskSubmit,
+    reset: resetTask,
+    formState: { errors: taskErrors, isSubmitting: isTaskSubmitting },
+  } = useForm<FormPayloadTask["Task"]>({
+    resolver: zodResolver(SchemaValidateTask.task) as never,
+    defaultValues: {
+      project_id: id ?? "",
+      milestone_id: "",
+      task_type_id: "",
+      task_status_id: "",
+      title: "",
+      description: "",
+      priority: "medium",
+      estimated_hours: 4,
+      start_date: "",
+      end_date: "",
+      mom_number: "",
+      mom_date: "",
+    },
+  });
+
+  const taskMilestoneOptions = useMemo(
+    () =>
+      milestonesQuery.data?.items.map((milestone) => ({
+        value: milestone.id,
+        label: milestone.title,
+      })) ?? [],
+    [milestonesQuery.data?.items],
+  );
+
+  const openCreateTaskModal = () => {
+    resetTask({
+      project_id: id ?? "",
+      milestone_id: "",
+      task_type_id: "",
+      task_status_id: "",
+      title: "",
+      description: "",
+      priority: "medium",
+      estimated_hours: 4,
+      start_date: "",
+      end_date: "",
+      mom_number: "",
+      mom_date: "",
+    });
+    setIsCreateTaskOpen(true);
+  };
+
+  const handleCreateTask = async (values: FormPayloadTask["Task"]) => {
+    if (!id) return;
+    try {
+      await createTaskMutation.mutateAsync({ ...values, project_id: id });
+      setTasksPage(1);
+      await queryClient.invalidateQueries({
+        queryKey: projectTaskMilestonesKeys.all,
+      });
+      setIsCreateTaskOpen(false);
+      dispatch(
+        pushToast({
+          title: "Task created",
+          description: "New task has been added to this project.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to create task",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    }
+  };
 
   const openEditModal = () => {
     if (!project) return;
@@ -394,6 +617,119 @@ export function ProjectDetailPage() {
 
   const goBack = () => navigate(slashed(ROUTE_PATH_LIST.PROJECT.PROJECT));
 
+  const selectAttachmentFile = (file?: File) => {
+    if (!file) return;
+    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
+    if (!ATTACHMENT_EXTENSIONS.includes(extension)) {
+      setAttachmentFile(null);
+      setAttachmentFileError(
+        `File type is not allowed. Use: ${ATTACHMENT_EXTENSIONS.join(", ")}.`,
+      );
+      return;
+    }
+    if (file.size > ATTACHMENT_MAX_SIZE) {
+      setAttachmentFile(null);
+      setAttachmentFileError("File size must not exceed 10 MB.");
+      return;
+    }
+    setAttachmentFile(file);
+    setAttachmentFileError(null);
+  };
+
+  const closeUploadModal = () => {
+    if (uploadAttachmentMutation.isPending) return;
+    setIsUploadOpen(false);
+    setAttachmentFile(null);
+    setAttachmentFileError(null);
+  };
+
+  const handleUploadAttachment = async () => {
+    if (!id || !attachmentFile) return;
+    try {
+      await uploadAttachmentMutation.mutateAsync({
+        projectId: id,
+        file: attachmentFile,
+      });
+      setAttachmentPage(1);
+      setIsUploadOpen(false);
+      setAttachmentFile(null);
+      setAttachmentFileError(null);
+      dispatch(
+        pushToast({
+          title: "File uploaded",
+          description: "The attachment has been added to this project.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to upload file",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    }
+  };
+
+  const handleDeleteAttachment = async () => {
+    if (!id || !attachmentToDelete) return;
+    const shouldShowPreviousPage =
+      attachmentPage > 1 &&
+      (attachmentListQuery.data?.items.length ?? 0) === 1;
+    try {
+      await deleteAttachmentMutation.mutateAsync({
+        projectId: id,
+        attachmentId: attachmentToDelete.id,
+      });
+      if (shouldShowPreviousPage) {
+        setAttachmentPage((page) => Math.max(1, page - 1));
+      }
+      setAttachmentToDelete(null);
+      dispatch(
+        pushToast({
+          title: "File deleted",
+          description: "The attachment has been removed from this project.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to delete file",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    }
+  };
+
+  const handleDownloadAttachment = async (attachment: In_ProjectAttachment) => {
+    if (!id) return;
+    setDownloadingAttachmentId(attachment.id);
+    try {
+      const blob = await downloadProjectAttachment(id, attachment.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = attachment.file_name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to download file",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    } finally {
+      setDownloadingAttachmentId(null);
+    }
+  };
+
   // ── Missing ID Guard ────────────────────────────────────────────────────────
   if (!id) {
     return (
@@ -489,7 +825,7 @@ export function ProjectDetailPage() {
       <div className="space-y-4">
         <div>
           <h1 className="font-display text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl dark:text-white/90">
-            {project.workspace?.name}
+            {project.name}
           </h1>
         </div>
 
@@ -498,6 +834,18 @@ export function ProjectDetailPage() {
           <Button variant="outline" onClick={goBack} className="gap-1.5">
             <ArrowLeft className="h-4 w-4" />
             <span>Back</span>
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => setIsUploadOpen(true)}
+            className="gap-1.5"
+          >
+            <UploadCloud className="h-4 w-4 text-brand-600 dark:text-brand-400" />
+            <span>Upload File</span>
+          </Button>
+          <Button onClick={openCreateTaskModal} className="gap-1.5">
+            <Plus className="h-4 w-4" />
+            <span>Create New Task</span>
           </Button>
           <Button
             variant="outline"
@@ -549,65 +897,48 @@ export function ProjectDetailPage() {
       </div>
 
       {/* ─── Hero Overview Card ──────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs dark:border-gray-800 dark:bg-white/[0.02]">
+      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs dark:border-gray-800 dark:bg-white/2">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-tr from-brand-500 to-indigo-600 text-white shadow-md shadow-brand-500/20">
-              <FolderKanban className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display text-xl font-bold text-gray-900 dark:text-white">
-                  {project.name}
-                </h2>
-              </div>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Active in{" "}
-                <span className="font-semibold text-gray-800 dark:text-gray-200">
-                  {project.workspace?.name ?? "Assigned Workspace"}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Clickable Status Badge to trigger Change Status */}
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedStatusId(currentStatusId);
-                setStatusSearch("");
-                setIsChangeStatusOpen(true);
-              }}
-              className="cursor-pointer transition-transform hover:scale-105 active:scale-95"
-              title="Click to change status"
-            >
-              <StatusBadge
-                name={project.project_status?.name ?? "Unknown Status"}
-                colorCode={project.project_status?.color_code}
-              />
-            </button>
-
-            <div className="cursor-pointer transition-transform hover:scale-105 active:scale-95">
-              <StatusBadge name={project.key ?? ""} colorCode="#73027D" />
-            </div>
-
-            {/* Clickable Type Badge to trigger Change Type */}
-            {project.project_type?.name && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Clickable Status Badge to trigger Change Status */}
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedTypeId(currentTypeId);
-                  setTypeSearch("");
-                  setIsChangeTypeOpen(true);
+                  setSelectedStatusId(currentStatusId);
+                  setStatusSearch("");
+                  setIsChangeStatusOpen(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/80 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100/80 transition-all cursor-pointer hover:scale-105 active:scale-95 dark:border-indigo-800/80 dark:bg-indigo-950/40 dark:text-indigo-300"
-                title="Click to change project type"
+                className="cursor-pointer transition-transform hover:scale-105 active:scale-95"
+                title="Click to change status"
               >
-                <Tag className="h-3 w-3" />
-                <span>{project.project_type.name}</span>
+                <StatusBadge
+                  name={project.project_status?.name ?? "Unknown Status"}
+                  colorCode={project.project_status?.color_code}
+                />
               </button>
-            )}
+
+              <div className="cursor-pointer transition-transform hover:scale-105 active:scale-95">
+                <StatusBadge name={project.key ?? ""} colorCode="#73027D" />
+              </div>
+
+              {/* Clickable Type Badge to trigger Change Type */}
+              {project.project_type?.name && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedTypeId(currentTypeId);
+                    setTypeSearch("");
+                    setIsChangeTypeOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/80 px-3 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100/80 transition-all cursor-pointer hover:scale-105 active:scale-95 dark:border-indigo-800/80 dark:bg-indigo-950/40 dark:text-indigo-300"
+                  title="Click to change project type"
+                >
+                  <Tag className="h-3 w-3" />
+                  <span>{project.project_type.name}</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -757,7 +1088,534 @@ export function ProjectDetailPage() {
         </div>
       </div>
 
-      {/* ─── Edit Project Modal ──────────────────────────────────────────────── */}
+      {/* ─── Project Files ─────────────────────────────────────────────────── */}
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-white/[0.02]">
+        <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.01]">
+          <h3 className="font-display text-sm font-semibold text-gray-900 dark:text-white/90">
+            Project Files
+          </h3>
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            Files attached to this project.
+          </p>
+        </div>
+
+        {attachmentListQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-6">
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Failed to load project files: {attachmentListQuery.error.message}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void attachmentListQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : attachmentListQuery.isLoading ? (
+          <div className="space-y-3 p-6" aria-label="Loading project files">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-white/[0.04]"
+              />
+            ))}
+          </div>
+        ) : (attachmentListQuery.data?.items.length ?? 0) === 0 ? (
+          <div className="p-8 text-center">
+            <Paperclip className="mx-auto h-6 w-6 text-gray-400" />
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              No files have been added to this project.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {attachmentListQuery.data?.items.map((attachment) => (
+                <div
+                  key={attachment.id}
+                  className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-all text-sm font-medium text-gray-900 dark:text-white/90">
+                        {attachment.file_name}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        {formatFileSize(attachment.file_size)}
+                        {attachment.created_at
+                          ? ` · ${formatDate(attachment.created_at)}`
+                          : ""}
+                      </p>
+                      {attachment.description && (
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          {attachment.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                      isLoading={downloadingAttachmentId === attachment.id}
+                      disabled={downloadingAttachmentId !== null}
+                      onClick={() => void handleDownloadAttachment(attachment)}
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setAttachmentToDelete(attachment)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {attachmentListQuery.data?.pagination && (
+              <div className="flex flex-col gap-3 border-t border-gray-100 px-6 py-4 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Page{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {attachmentListQuery.data.pagination.current_page}
+                  </span>{" "}
+                  of{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {attachmentListQuery.data.pagination.total_pages}
+                  </span>{" "}
+                  · {attachmentListQuery.data.pagination.total_items} files
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !attachmentListQuery.data.pagination
+                        .has_previous_page || attachmentListQuery.isFetching
+                    }
+                    onClick={() =>
+                      setAttachmentPage((page) => Math.max(1, page - 1))
+                    }
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !attachmentListQuery.data.pagination.has_next_page ||
+                      attachmentListQuery.isFetching
+                    }
+                    onClick={() => setAttachmentPage((page) => page + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ─── Tasks & Milestones ────────────────────────────────────────────── */}
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-white/[0.02]">
+        <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.01]">
+          <h3 className="font-display text-sm font-semibold text-gray-900 dark:text-white/90">
+            Tasks &amp; Milestones
+          </h3>
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            Tasks and their associated milestones, types, and statuses.
+          </p>
+        </div>
+
+        {tasksMilestonesQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-6">
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Failed to load project tasks: {tasksMilestonesQuery.error.message}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void tasksMilestonesQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : tasksMilestonesQuery.isLoading ? (
+          <div className="space-y-3 p-6" aria-label="Loading project tasks">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-white/[0.04]"
+              />
+            ))}
+          </div>
+        ) : (tasksMilestonesQuery.data?.items.length ?? 0) === 0 ? (
+          <div className="p-8 text-center">
+            <CheckSquare className="mx-auto h-6 w-6 text-gray-400" />
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              No tasks have been added to this project.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {tasksMilestonesQuery.data?.items.map((task) => (
+                <div
+                  key={task.id}
+                  className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                      <CheckSquare className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-medium text-gray-900 dark:text-white/90">
+                        {task.task_name ?? task.title ?? "Untitled task"}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        Milestone: {task.milestone_name || "—"}
+                        {" · "}
+                        Type: {task.type_name || "—"}
+                        {" · "}
+                        Status: {task.status_name || "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {tasksMilestonesQuery.data?.pagination && (
+              <div className="flex flex-col gap-3 border-t border-gray-100 px-6 py-4 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Page{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {tasksMilestonesQuery.data.pagination.current_page}
+                  </span>{" "}
+                  of{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {tasksMilestonesQuery.data.pagination.total_pages}
+                  </span>{" "}
+                  · {tasksMilestonesQuery.data.pagination.total_items} tasks
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !tasksMilestonesQuery.data.pagination
+                        .has_previous_page || tasksMilestonesQuery.isFetching
+                    }
+                    onClick={() =>
+                      setTasksPage((page) => Math.max(1, page - 1))
+                    }
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !tasksMilestonesQuery.data.pagination.has_next_page ||
+                      tasksMilestonesQuery.isFetching
+                    }
+                    onClick={() => setTasksPage((page) => page + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ─── Upload File Modal ─────────────────────────────────────────────── */}
+      <Modal
+        isOpen={isUploadOpen}
+        onClose={closeUploadModal}
+        title="Upload File"
+        description={`Add a single attachment to "${project.name}".`}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              onClick={closeUploadModal}
+              disabled={uploadAttachmentMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void handleUploadAttachment()}
+              isLoading={uploadAttachmentMutation.isPending}
+              disabled={!attachmentFile}
+            >
+              Save File
+            </Button>
+          </>
+        }
+      >
+        <input
+          ref={attachmentInputRef}
+          type="file"
+          accept={ATTACHMENT_EXTENSIONS.join(",")}
+          className="hidden"
+          onChange={(event) => {
+            selectAttachmentFile(event.currentTarget.files?.[0]);
+            event.currentTarget.value = "";
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => attachmentInputRef.current?.click()}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setIsAttachmentDragging(true);
+          }}
+          onDragLeave={(event) => {
+            event.preventDefault();
+            setIsAttachmentDragging(false);
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsAttachmentDragging(false);
+            selectAttachmentFile(event.dataTransfer.files[0]);
+          }}
+          className={`flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
+            isAttachmentDragging
+              ? "border-brand-500 bg-brand-50/60 dark:bg-brand-950/20"
+              : "border-gray-300 hover:border-brand-400 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-white/[0.02]"
+          }`}
+        >
+          <UploadCloud className="h-8 w-8 text-brand-500" />
+          {attachmentFile ? (
+            <>
+              <span className="mt-3 break-all text-sm font-semibold text-gray-800 dark:text-white/90">
+                {attachmentFile.name}
+              </span>
+              <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                {formatFileSize(attachmentFile.size)} · Click or drop to replace
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="mt-3 text-sm font-semibold text-gray-800 dark:text-white/90">
+                Choose a file or drag and drop
+              </span>
+              <span className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                Single file, maximum 10 MB
+              </span>
+            </>
+          )}
+        </button>
+        <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+          Allowed: {ATTACHMENT_EXTENSIONS.join(", ")}
+        </p>
+        {attachmentFileError && (
+          <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
+            {attachmentFileError}
+          </p>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={attachmentToDelete !== null}
+        onClose={() => {
+          if (!deleteAttachmentMutation.isPending) setAttachmentToDelete(null);
+        }}
+        onConfirm={() => void handleDeleteAttachment()}
+        title="Delete Project File"
+        description={`Are you sure you want to delete "${attachmentToDelete?.file_name ?? ""}"? This action cannot be undone.`}
+        isLoading={deleteAttachmentMutation.isPending}
+      />
+
+      <Modal
+        isOpen={isCreateTaskOpen}
+        onClose={() => {
+          if (!createTaskMutation.isPending) setIsCreateTaskOpen(false);
+        }}
+        title="Create New Task"
+        description={`Add a task to "${project.name}".`}
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setIsCreateTaskOpen(false)}
+              disabled={createTaskMutation.isPending || isTaskSubmitting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="project-detail-task-form"
+              isLoading={createTaskMutation.isPending}
+              disabled={isTaskSubmitting}
+            >
+              Create Task
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="project-detail-task-form"
+          onSubmit={handleTaskSubmit(handleCreateTask)}
+          className="space-y-4"
+        >
+          <input type="hidden" {...registerTask("project_id")} value={id} />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Controller
+              name="milestone_id"
+              control={taskControl}
+              render={({ field }) => (
+                <DropdownSearch
+                  label="Milestone"
+                  required
+                  options={taskMilestoneOptions}
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="Select milestone"
+                  searchPlaceholder="Search milestone..."
+                  leadingIcon={<CheckSquare className="h-4 w-4" />}
+                  error={taskErrors.milestone_id?.message}
+                  disabled={milestonesQuery.isLoading}
+                />
+              )}
+            />
+            <Controller
+              name="task_type_id"
+              control={taskControl}
+              render={({ field }) => (
+                <DropdownSearch
+                  label="Task Type"
+                  required
+                  options={taskTypeOptions}
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="Select task type"
+                  searchPlaceholder="Search task type..."
+                  leadingIcon={<Tag className="h-4 w-4" />}
+                  error={taskErrors.task_type_id?.message}
+                  disabled={taskTypesQuery.isLoading}
+                />
+              )}
+            />
+            <Controller
+              name="task_status_id"
+              control={taskControl}
+              render={({ field }) => (
+                <DropdownSearch
+                  label="Task Status"
+                  required
+                  options={taskStatusOptions}
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="Select task status"
+                  searchPlaceholder="Search task status..."
+                  leadingIcon={<GitBranch className="h-4 w-4" />}
+                  error={taskErrors.task_status_id?.message}
+                  disabled={taskStatusesQuery.isLoading}
+                />
+              )}
+            />
+          </div>
+
+          {(milestonesQuery.isError ||
+            taskTypesQuery.isError ||
+            taskStatusesQuery.isError) && (
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              Unable to load task form options.{" "}
+              {milestonesQuery.error?.message ??
+                taskTypesQuery.error?.message ??
+                taskStatusesQuery.error?.message}
+            </p>
+          )}
+
+          <Input
+            label="Task Title"
+            placeholder="e.g. Create Layout Login Web Page"
+            required
+            error={taskErrors.title?.message}
+            {...registerTask("title")}
+          />
+
+          <Textarea
+            label="Description"
+            placeholder="Describe task scope, acceptance criteria, or technical notes..."
+            rows={3}
+            error={taskErrors.description?.message}
+            {...registerTask("description")}
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+              label="Priority"
+              required
+              options={PRIORITY_OPTIONS}
+              error={taskErrors.priority?.message}
+              {...registerTask("priority")}
+            />
+            <Input
+              label="Estimated Hours"
+              type="number"
+              step="0.5"
+              min="0"
+              placeholder="e.g. 4"
+              error={taskErrors.estimated_hours?.message}
+              {...registerTask("estimated_hours")}
+            />
+            <Input
+              label="Start Date"
+              type="date"
+              required
+              error={taskErrors.start_date?.message}
+              {...registerTask("start_date")}
+            />
+            <Input
+              label="End Date"
+              type="date"
+              required
+              error={taskErrors.end_date?.message}
+              {...registerTask("end_date")}
+            />
+            <Input
+              label="MoM Number"
+              placeholder="e.g. DIR/001/002/2026"
+              error={taskErrors.mom_number?.message}
+              {...registerTask("mom_number")}
+            />
+            <Input
+              label="MoM Date"
+              type="date"
+              error={taskErrors.mom_date?.message}
+              {...registerTask("mom_date")}
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* ─── Edit Project Modal ────────────────────────────────────────────── */}
       <Modal
         isOpen={isEditOpen}
         onClose={() => !isSubmitting && setIsEditOpen(false)}

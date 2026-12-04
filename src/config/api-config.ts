@@ -56,6 +56,7 @@ export const API_ENDPOINTS  = {
     },
     PROJECT: {
         LIST: 'projects/list',
+        TASKS_MILESTONES: 'projects/tasks-milestones',
         FIND: (id: string | null) => pathById('projects/find', id),
         CREATE: 'projects/create',
         UPDATE: (id: string | null) => pathById('projects/update', id),
@@ -84,6 +85,12 @@ export const API_ENDPOINTS  = {
         UPLOAD: (taskId: string) => `task-attachments/task/${taskId}/file-attachment`,
         FILE: (taskId: string, attachmentId: string) =>
             `task-attachments/task/${taskId}/file-attachment/${attachmentId}`,
+    },
+    PROJECT_ATTACHMENTS: {
+        LIST: 'project-attachments/list',
+        UPLOAD: (projectId: string) => `project-attachments/project/${projectId}/file-attachment`,
+        FILE: (projectId: string, attachmentId: string) =>
+            `project-attachments/project/${projectId}/file-attachment/${attachmentId}`,
     },
     WORKSPACE: {
         LIST: 'workspace/list',

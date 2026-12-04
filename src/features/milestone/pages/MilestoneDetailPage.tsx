@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   CircleAlert,
   Clock,
-  Flag,
   FolderKanban,
   Pencil,
   RotateCcw,
@@ -54,7 +53,7 @@ function DetailField({
   mono?: boolean;
 }) {
   return (
-    <div className="flex items-start gap-4 rounded-xl border border-gray-100 bg-gray-50/60 p-4 transition-colors hover:bg-gray-50/90 dark:border-gray-800 dark:bg-white/2.5 dark:hover:bg-white/[0.04]">
+    <div className="flex items-start gap-4 rounded-xl border border-gray-100 bg-gray-50/60 p-4 transition-colors hover:bg-gray-50/90 dark:border-gray-800 dark:bg-white/2.5 dark:hover:bg-white/4">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
         {icon}
       </span>
@@ -63,7 +62,7 @@ function DetailField({
           {label}
         </p>
         <div
-          className={`mt-1 text-sm font-medium text-gray-900 dark:text-white/90 break-words ${mono ? 'font-mono' : ''}`}
+          className={`mt-1 text-sm font-medium text-gray-900 dark:text-white/90 wrap-break-word ${mono ? 'font-mono' : ''}`}
         >
           {value}
         </div>
@@ -317,7 +316,6 @@ export function MilestoneDetailPage() {
             {milestone.title}
           </h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">
-            Project deliverable phase under{' '}
             <span className="font-semibold text-gray-800 dark:text-gray-200">
               {milestone.project?.name ?? 'Assigned Project'}
             </span>
@@ -355,50 +353,36 @@ export function MilestoneDetailPage() {
           </Button>
         </div>
       </div>
-
-      {/* ─── Hero Overview Card ──────────────────────────────────────────────── */}
-      <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs dark:border-gray-800 dark:bg-white/[0.02]">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-linear-to-tr from-brand-500 to-indigo-600 text-white shadow-md shadow-brand-500/20">
-              <Flag className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-display text-xl font-bold text-gray-900 dark:text-white">
-                  {milestone.title}
-                </h2>
-              </div>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                Project:{' '}
-                <span className="font-semibold text-gray-800 dark:text-gray-200">
-                  {milestone.project?.name ?? '—'}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedStatus(currentStatus);
-                setIsChangeStatusOpen(true);
-              }}
-              className="cursor-pointer transition-transform hover:scale-105 active:scale-95"
-              title="Click to change status"
-            >
-              <MilestoneStatusBadge status={milestone.status} />
-            </button>
-          </div>
+      
+      {/* Card 3: Scope & Description Breakdown (HTML Support) */}
+      <div className="rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-white/2">
+        <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 dark:border-gray-800 dark:bg-white/1">
+          <h3 className="font-display text-sm font-semibold text-gray-900 dark:text-white/90">
+            Description & Scope Breakdown
+          </h3>
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            Deliverable specifications, acceptance criteria, and task checklists.
+          </p>
+        </div>
+        <div className="p-6">
+          {milestone.description ? (
+            <div
+              className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-gray-300 leading-relaxed [&_h3]:font-bold [&_h3]:text-gray-900 dark:[&_h3]:text-white [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mt-1"
+              dangerouslySetInnerHTML={{ __html: milestone.description }}
+            />
+          ) : (
+            <p className="text-xs text-gray-400 dark:text-gray-500 italic">
+              No detailed task breakdown provided for this milestone.
+            </p>
+          )}
         </div>
       </div>
 
       {/* ─── Grid Information Cards (NO IDs DISPLAYED) ───────────────────────── */}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Card 1: Project & Target Delivery */}
-        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-white/[0.02]">
-          <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.01]">
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-white/2">
+          <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 dark:border-gray-800 dark:bg-white/1">
             <h3 className="font-display text-sm font-semibold text-gray-900 dark:text-white/90">
               Project Context & Schedule
             </h3>
@@ -469,30 +453,6 @@ export function MilestoneDetailPage() {
               value={formatDate(milestone.updated_at)}
             />
           </div>
-        </div>
-      </div>
-
-      {/* Card 3: Scope & Description Breakdown (HTML Support) */}
-      <div className="rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-white/[0.02]">
-        <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.01]">
-          <h3 className="font-display text-sm font-semibold text-gray-900 dark:text-white/90">
-            Description & Scope Breakdown
-          </h3>
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            Deliverable specifications, acceptance criteria, and task checklists.
-          </p>
-        </div>
-        <div className="p-6">
-          {milestone.description ? (
-            <div
-              className="prose prose-sm dark:prose-invert max-w-none text-gray-700 dark:text-gray-300 leading-relaxed [&_h3]:font-bold [&_h3]:text-gray-900 dark:[&_h3]:text-white [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mt-1"
-              dangerouslySetInnerHTML={{ __html: milestone.description }}
-            />
-          ) : (
-            <p className="text-xs text-gray-400 dark:text-gray-500 italic">
-              No detailed task breakdown provided for this milestone.
-            </p>
-          )}
         </div>
       </div>
 

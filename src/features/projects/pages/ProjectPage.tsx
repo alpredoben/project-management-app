@@ -395,11 +395,6 @@ export function ProjectPage() {
             <span className="font-semibold text-gray-900 dark:text-white hover:text-brand-600 transition-colors">
               {item.name}
             </span>
-            {item.key && (
-              <span className="inline-flex items-center rounded-md bg-gray-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                {item.key}
-              </span>
-            )}
           </div>
           {item.description && (
             <p className="line-clamp-1 max-w-sm text-xs text-gray-500 dark:text-gray-400">

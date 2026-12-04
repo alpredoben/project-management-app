@@ -21,7 +21,7 @@ export const workspaceDetail = z.object({
     .transform((v) => v ?? null),
   created_at: z.string(),
   updated_at: z.string(),
-  member_count: z.number(),
+  member_count: z.number().optional(),
 });
 
 export const workspaceList = z.object({
