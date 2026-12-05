@@ -72,7 +72,7 @@ export function ResetPasswordPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <Input
           label="Reset token"
-          placeholder="rst_..."
+          placeholder="64-character reset token"
           error={errors.token?.message}
           required
           {...register('token')}
@@ -80,7 +80,7 @@ export function ResetPasswordPage() {
         <Input
           label="New password"
           type="password"
-          placeholder="Minimum 6 characters"
+          placeholder="Minimum 8 characters"
           error={errors.new_password?.message}
           required
           {...register('new_password')}

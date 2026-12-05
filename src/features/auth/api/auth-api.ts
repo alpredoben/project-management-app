@@ -6,9 +6,8 @@ import { API_ENDPOINTS, getApiUrl } from "@/config/api-config";
 import type {
   In_AuthProfile,
   In_AuthTokenPayload,
-  In_ForgotPasswordPayload,
-  In_RegisterPayload,
-  In_User,
+  In_AuthChangePasswordPayload,
+  In_AuthUpdateAccountPayload,
 } from "@/types/api-type";
 
 export const authKeys = {
@@ -35,11 +34,10 @@ export const authApi = {
         queryKey: authKeys.verifyEmail(token),
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
           const encodeToken = encodeURIComponent(token);
-          const res = await httpRequest<{ user: In_User }>(
+          await httpRequest<null>(
             `${getApiUrl(API_ENDPOINTS.AUTH.VERIFY_EMAIL(encodeToken))}`,
             { method: "GET", skipAuth: true, signal },
           );
-          return res.data;
         },
         enabled: Boolean(token),
         retry: false,
@@ -74,8 +72,8 @@ export const authApi = {
     },
     useRegister: () => {
       return useMutation({
-        mutationFn: async (values: FormPayloadAuth["Register"]) => {
-          const res = await httpRequest<In_RegisterPayload>(
+        mutationFn: async (values: FormPayloadAuth["Register"]): Promise<void> => {
+          await httpRequest<null>(
             getApiUrl(API_ENDPOINTS.AUTH.REGISTER),
             {
               method: "POST",
@@ -83,14 +81,13 @@ export const authApi = {
               skipAuth: true,
             },
           );
-          return res.data;
         },
       });
     },
     useForgotPassword: () => {
       return useMutation({
-        mutationFn: async (values: FormPayloadAuth["ForgotPassword"]) => {
-          const res = await httpRequest<In_ForgotPasswordPayload>(
+        mutationFn: async (values: FormPayloadAuth["ForgotPassword"]): Promise<void> => {
+          await httpRequest<null>(
             getApiUrl(API_ENDPOINTS.AUTH.FORGOT_PASSWORD),
             {
               method: "POST",
@@ -98,7 +95,6 @@ export const authApi = {
               skipAuth: true,
             },
           );
-          return res.data;
         },
       });
     },
@@ -121,7 +117,7 @@ export const authApi = {
       const queryClient = useQueryClient();
       return useMutation({
         mutationFn: async (
-          refreshToken: string | null,
+          refreshToken: string,
         ): Promise<In_AuthTokenPayload> => {
           const res = await httpRequest<unknown>(
             getApiUrl(API_ENDPOINTS.AUTH.REFRESH_TOKEN),
@@ -141,7 +137,7 @@ export const authApi = {
     useUpdateAccount: () => {
       const queryClient = useQueryClient();
       return useMutation({
-        mutationFn: async (values: FormPayloadAuth['Account']) => {
+        mutationFn: async (values: In_AuthUpdateAccountPayload) => {
           await httpRequest<unknown>(
             getApiUrl(API_ENDPOINTS.AUTH.UPDATE_ACCOUNT),
             {
@@ -151,13 +147,42 @@ export const authApi = {
           );
         },
         onSuccess: (_data, values) => {
-          queryClient.setQueryData<In_AuthProfile>(authKeys.me(), (current) =>
-            current ? { ...current, name: values.name } : current,
-          );
+          const name = values.name;
+          if (name !== undefined) {
+            queryClient.setQueryData<In_AuthProfile>(authKeys.me(), (current) =>
+              current ? { ...current, name } : current,
+            );
+          }
           void queryClient.invalidateQueries({ queryKey: authKeys.me() });
         },
       });
     },
+    useChangeAvatar: () => {
+      const queryClient = useQueryClient();
+      return useMutation({
+        mutationFn: async (file: File): Promise<{ queued: true }> => {
+          const body = new FormData();
+          body.append("file_avatar", file);
+          const res = await httpRequest<{ queued: true }>(
+            getApiUrl(API_ENDPOINTS.AUTH.CHANGE_AVATAR),
+            { method: "POST", body },
+          );
+          return res.data;
+        },
+        onSuccess: () => {
+          void queryClient.invalidateQueries({ queryKey: authKeys.me() });
+        },
+      });
+    },
+    useChangePasswordManually: () =>
+      useMutation({
+        mutationFn: async (payload: In_AuthChangePasswordPayload): Promise<void> => {
+          await httpRequest<null>(
+            getApiUrl(API_ENDPOINTS.AUTH.CHANGE_PASSWORD_MANUAL),
+            { method: "POST", body: payload },
+          );
+        },
+      }),
     useLogout: () => {
       const queryClient = useQueryClient();
       return useMutation({

@@ -16,7 +16,6 @@ import {
 export function ForgotPasswordPage() {
   const dispatch = useAppDispatch();
   const forgotMutation = authApi.mutation.useForgotPassword();
-  const [resetPath, setResetPath] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
   const {
@@ -30,13 +29,12 @@ export function ForgotPasswordPage() {
 
   const onSubmit = async (values: FormPayloadAuth['ForgotPassword']) => {
     try {
-      const data = await forgotMutation.mutateAsync(values);
-      setResetPath(data.reset_path);
+      await forgotMutation.mutateAsync(values);
       setSubmitted(true);
       dispatch(
         pushToast({
           title: 'Reset request processed',
-          description: 'If the email exists, a reset token has been generated.',
+          description: 'If the email exists, password reset instructions have been sent.',
           variant: 'info',
         }),
       );
@@ -59,38 +57,12 @@ export function ForgotPasswordPage() {
         </div>
         <div className="space-y-1.5">
           <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
-            Password reset ready
+            Check your email
           </h2>
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Use the reset link below to configure a new password for your account.
+            If that email address matches an account, password reset instructions are on their way.
           </p>
         </div>
-
-        {resetPath ? (
-          <div className="space-y-3">
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Reset Password Link
-              </p>
-              <Link
-                to={resetPath}
-                className="mt-1 block break-all font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
-              >
-                {resetPath}
-              </Link>
-            </div>
-            <Link
-              to={resetPath}
-              className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700"
-            >
-              Continue to Reset Password
-            </Link>
-          </div>
-        ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            If that email address matches an account, check your inbox for instructions.
-          </p>
-        )}
 
         <p className="text-center text-xs text-slate-500 dark:text-slate-400">
           <Link to="/login" className="font-medium text-blue-600 hover:underline dark:text-blue-400">
@@ -108,7 +80,7 @@ export function ForgotPasswordPage() {
           Forgot password
         </h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Enter the email associated with your MILE-DEV account to generate a reset token.
+          Enter the email associated with your MILE-DEV account to receive password reset instructions.
         </p>
       </div>
 

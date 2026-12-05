@@ -18,6 +18,8 @@ import {
 } from "../schemas/access-control-schema";
 import { API_ENDPOINTS, getApiUrl } from "@/config/api-config";
 
+type RoleListParams = In_QueryParam & { exception_role_name?: string };
+
 export const accessControlKeys = {
   users: ["users"] as const,
   userList: (params?: In_QueryParam) =>
@@ -25,7 +27,7 @@ export const accessControlKeys = {
   userDetail: (id: string) => ["users", "detail", id] as const,
 
   roles: ["roles"] as const,
-  rolesList: (params?: In_QueryParam) =>
+  rolesList: (params?: RoleListParams) =>
     ["roles", "list", params ?? {}] as const,
   roleDetail: (id: string) => ["roles", "detail", id] as const,
 
@@ -165,7 +167,7 @@ const toRoleMutationPayload = (
 
 export const roleAccessApi = {
   query: {
-    useRolesList: (params?: In_QueryParam) => {
+    useRolesList: (params?: RoleListParams) => {
       return useQuery({
         queryKey: accessControlKeys.rolesList(params),
         queryFn: async ({ signal }): Promise<In_PaginatedResult<In_Role>> => {
@@ -177,6 +179,7 @@ export const roleAccessApi = {
               search: params.search,
               sort_by: params.sort_by,
               order_by: params.order_by,
+              exception_role_name: params.exception_role_name,
             })) {
               if (value !== undefined && value !== null) {
                 query.set(key, String(value));

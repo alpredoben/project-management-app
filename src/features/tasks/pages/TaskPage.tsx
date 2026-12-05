@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm } from 'react-hook-form';
+import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Controller, useForm } from "react-hook-form";
 import {
   ArrowUpDown,
   Calendar,
@@ -20,48 +20,48 @@ import {
   Tag,
   Trash2,
   User,
-} from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
-import { DropdownSearch } from '@/components/ui/DropdownSearch';
-import { Input, Select } from '@/components/ui/FormControls';
-import { Modal } from '@/components/ui/Modal';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { RichTextEditor } from '@/components/ui/RichTextEditor';
-import { useAppDispatch } from '@/store/hooks';
-import { pushToast } from '@/store/slices/ui-slice';
-import type { In_Task, T_SortOrder } from '@/types/api-type';
-import { formatDate, slashed } from '@/shared/libs/helper';
-import { ROUTE_PATH_LIST } from '@/shared/constants';
-import { taskApi } from '../api';
-import { SchemaValidateTask, type FormPayloadTask } from '../schemas';
-import { projectApi } from '@/features/projects/api';
-import { milestoneApi } from '@/features/milestone/api';
-import { taskTypeApi } from '@/features/master-data/task-types/api';
-import { taskStatusApi } from '@/features/master-data/task-status/api';
-import { userAccessApi } from '@/features/access-control/api/access-control-api';
+} from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
+import { DropdownSearch } from "@/components/ui/DropdownSearch";
+import { Input, Select } from "@/components/ui/FormControls";
+import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { RichTextEditor } from "@/components/ui/RichTextEditor";
+import { useAppDispatch } from "@/store/hooks";
+import { pushToast } from "@/store/slices/ui-slice";
+import type { In_Task, T_SortOrder } from "@/types/api-type";
+import { formatDate, slashed } from "@/shared/libs/helper";
+import { ROUTE_PATH_LIST } from "@/shared/constants";
+import { taskApi } from "../api";
+import { SchemaValidateTask, type FormPayloadTask } from "../schemas";
+import { projectApi } from "@/features/projects/api";
+import { milestoneApi } from "@/features/milestone/api";
+import { taskTypeApi } from "@/features/master-data/task-types/api";
+import { taskStatusApi } from "@/features/master-data/task-status/api";
+import { userAccessApi } from "@/features/access-control/api/access-control-api";
 
 // ─── Priority Options & Badge ─────────────────────────────────────────────────
 
 const PRIORITY_OPTIONS = [
-  { value: 'low', label: 'Low', dotColor: '#64748B' },
-  { value: 'medium', label: 'Medium', dotColor: '#F59E0B' },
-  { value: 'high', label: 'High', dotColor: '#F97316' },
-  { value: 'urgent', label: 'Urgent', dotColor: '#EF4444' },
+  { value: "low", label: "Low", dotColor: "#64748B" },
+  { value: "medium", label: "Medium", dotColor: "#F59E0B" },
+  { value: "high", label: "High", dotColor: "#F97316" },
+  { value: "urgent", label: "Urgent", dotColor: "#EF4444" },
 ];
 
 const PRIORITY_STYLES: Record<string, string> = {
-  low: 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+  low: "border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
   medium:
-    'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300',
-  high: 'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800/70 dark:bg-orange-950/40 dark:text-orange-300',
+    "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300",
+  high: "border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800/70 dark:bg-orange-950/40 dark:text-orange-300",
   urgent:
-    'border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300',
+    "border-red-200 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300",
 };
 
 function PriorityBadge({ priority }: { priority?: string | null }) {
-  const normalized = (priority ?? 'medium').toLowerCase();
+  const normalized = (priority ?? "medium").toLowerCase();
   const style = PRIORITY_STYLES[normalized] ?? PRIORITY_STYLES.medium;
   return (
     <span
@@ -98,9 +98,9 @@ function StatusBadge({
     >
       <span
         className="h-1.5 w-1.5 rounded-full"
-        style={{ backgroundColor: customColor || '#6366f1' }}
+        style={{ backgroundColor: customColor || "#6366f1" }}
       />
-      <span className={!customColor ? 'text-gray-700 dark:text-gray-300' : ''}>
+      <span className={!customColor ? "text-gray-700 dark:text-gray-300" : ""}>
         {name}
       </span>
     </span>
@@ -115,23 +115,24 @@ export function TaskPage() {
   const location = useLocation();
 
   // ─── Search, Filter & Pagination State ──────────────────────────────────────
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [sortBy, setSortBy] = useState('title');
-  const [orderBy, setOrderBy] = useState<T_SortOrder>('ASC');
+  const [sortBy, setSortBy] = useState("title");
+  const [orderBy, setOrderBy] = useState<T_SortOrder>("ASC");
 
-  const [projectFilter, setProjectFilter] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [projectFilter, setProjectFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   // ─── Modals State ───────────────────────────────────────────────────────────
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<In_Task | null>(null);
   const [deletingItem, setDeletingItem] = useState<In_Task | null>(null);
   const [isTaskTrackingModalOpen, setIsTaskTrackingModalOpen] = useState(false);
-  const [selectedTrackingProjectId, setSelectedTrackingProjectId] = useState('');
+  const [selectedTrackingProjectId, setSelectedTrackingProjectId] =
+    useState("");
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -143,8 +144,12 @@ export function TaskPage() {
 
   // ─── Reference Data Queries ─────────────────────────────────────────────────
   const projectsQuery = projectApi.query.useFetchPaginationList({ limit: 100 });
-  const milestonesQuery = milestoneApi.query.useFetchPaginationList({ limit: 100 });
-  const taskTypesQuery = taskTypeApi.query.useFetchPaginationList({ limit: 100 });
+  const milestonesQuery = milestoneApi.query.useFetchPaginationList({
+    limit: 100,
+  });
+  const taskTypesQuery = taskTypeApi.query.useFetchPaginationList({
+    limit: 100,
+  });
   const taskStatusesQuery = taskStatusApi.query.useFetchPaginationList({
     limit: 100,
   });
@@ -183,7 +188,7 @@ export function TaskPage() {
       taskStatusesQuery.data?.items.map((s) => ({
         value: s.id,
         label: s.name,
-        dotColor: s.color_code || '#6366f1',
+        dotColor: s.color_code || "#6366f1",
       })) ?? [],
     [taskStatusesQuery.data?.items],
   );
@@ -205,13 +210,13 @@ export function TaskPage() {
   const deleteMutation = taskApi.mutation.useDelete();
 
   const openTaskTrackingModal = () => {
-    setSelectedTrackingProjectId('');
+    setSelectedTrackingProjectId("");
     setIsTaskTrackingModalOpen(true);
   };
 
   const closeTaskTrackingModal = () => {
     setIsTaskTrackingModalOpen(false);
-    setSelectedTrackingProjectId('');
+    setSelectedTrackingProjectId("");
   };
 
   const moveToTaskTracking = () => {
@@ -234,25 +239,25 @@ export function TaskPage() {
     watch,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm<FormPayloadTask['Task']>({
+  } = useForm<FormPayloadTask["Task"]>({
     resolver: zodResolver(SchemaValidateTask.task) as never,
     defaultValues: {
-      project_id: '',
-      milestone_id: '',
-      task_type_id: '',
-      task_status_id: '',
-      title: '',
-      description: '',
-      priority: 'medium',
+      project_id: "",
+      milestone_id: "",
+      task_type_id: "",
+      task_status_id: "",
+      title: "",
+      description: "",
+      priority: "medium",
       estimated_hours: 0,
-      start_date: '',
-      end_date: '',
-      mom_number: '',
-      mom_date: '',
+      start_date: "",
+      end_date: "",
+      mom_number: "",
+      mom_date: "",
     },
   });
 
-  const watchedProjectId = watch('project_id');
+  const watchedProjectId = watch("project_id");
 
   const milestoneOptions = useMemo(() => {
     const items = milestonesQuery.data?.items ?? [];
@@ -271,18 +276,18 @@ export function TaskPage() {
   const openCreateModal = () => {
     setEditingItem(null);
     reset({
-      project_id: projectFilter || '',
-      milestone_id: '',
-      task_type_id: '',
-      task_status_id: statusFilter || '',
-      title: '',
-      description: '',
-      priority: priorityFilter || 'medium',
+      project_id: projectFilter || "",
+      milestone_id: "",
+      task_type_id: "",
+      task_status_id: statusFilter || "",
+      title: "",
+      description: "",
+      priority: priorityFilter || "medium",
       estimated_hours: 4,
-      start_date: '',
-      end_date: '',
-      mom_number: '',
-      mom_date: '',
+      start_date: "",
+      end_date: "",
+      mom_number: "",
+      mom_date: "",
     });
     setIsFormOpen(true);
   };
@@ -290,23 +295,23 @@ export function TaskPage() {
   const openEditModal = (item: In_Task) => {
     setEditingItem(item);
     reset({
-      project_id: item.project_id ?? item.project?.id ?? '',
-      milestone_id: item.milestone_id ?? item.milestone?.id ?? '',
-      task_type_id: item.task_type_id ?? item.task_type?.id ?? '',
-      task_status_id: item.task_status_id ?? item.task_status?.id ?? '',
+      project_id: item.project_id ?? item.project?.id ?? "",
+      milestone_id: item.milestone_id ?? item.milestone?.id ?? "",
+      task_type_id: item.task_type_id ?? item.task_type?.id ?? "",
+      task_status_id: item.task_status_id ?? item.task_status?.id ?? "",
       title: item.title,
-      description: item.description ?? '',
-      priority: item.priority ?? 'medium',
+      description: item.description ?? "",
+      priority: item.priority ?? "medium",
       estimated_hours: item.estimated_hours ? Number(item.estimated_hours) : 0,
-      start_date: item.start_date ? item.start_date.slice(0, 10) : '',
-      end_date: item.end_date ? item.end_date.slice(0, 10) : '',
-      mom_number: item.mom_number ?? '',
-      mom_date: item.mom_date ? item.mom_date.slice(0, 10) : '',
+      start_date: item.start_date ? item.start_date.slice(0, 10) : "",
+      end_date: item.end_date ? item.end_date.slice(0, 10) : "",
+      mom_number: item.mom_number ?? "",
+      mom_date: item.mom_date ? item.mom_date.slice(0, 10) : "",
     });
     setIsFormOpen(true);
   };
 
-  const onSubmit = async (values: FormPayloadTask['Task']) => {
+  const onSubmit = async (values: FormPayloadTask["Task"]) => {
     try {
       if (editingItem) {
         await updateMutation.mutateAsync({
@@ -315,18 +320,18 @@ export function TaskPage() {
         });
         dispatch(
           pushToast({
-            title: 'Task updated',
-            description: 'Task details have been successfully updated.',
-            variant: 'success',
+            title: "Task updated",
+            description: "Task details have been successfully updated.",
+            variant: "success",
           }),
         );
       } else {
         await createMutation.mutateAsync(values);
         dispatch(
           pushToast({
-            title: 'Task created',
-            description: 'New task has been successfully created.',
-            variant: 'success',
+            title: "Task created",
+            description: "New task has been successfully created.",
+            variant: "success",
           }),
         );
       }
@@ -335,9 +340,11 @@ export function TaskPage() {
     } catch (err) {
       dispatch(
         pushToast({
-          title: editingItem ? 'Failed to update task' : 'Failed to create task',
-          description: err instanceof Error ? err.message : 'An error occurred',
-          variant: 'error',
+          title: editingItem
+            ? "Failed to update task"
+            : "Failed to create task",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
         }),
       );
     }
@@ -349,29 +356,29 @@ export function TaskPage() {
       await deleteMutation.mutateAsync(deletingItem.id);
       dispatch(
         pushToast({
-          title: 'Task deleted',
+          title: "Task deleted",
           description: `"${deletingItem.title}" has been removed.`,
-          variant: 'success',
+          variant: "success",
         }),
       );
       setDeletingItem(null);
     } catch (err) {
       dispatch(
         pushToast({
-          title: 'Failed to delete task',
-          description: err instanceof Error ? err.message : 'An error occurred',
-          variant: 'error',
+          title: "Failed to delete task",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
         }),
       );
     }
   };
 
   const resetAllFilters = () => {
-    setSearchInput('');
-    setDebouncedSearch('');
-    setProjectFilter('');
-    setPriorityFilter('');
-    setStatusFilter('');
+    setSearchInput("");
+    setDebouncedSearch("");
+    setProjectFilter("");
+    setPriorityFilter("");
+    setStatusFilter("");
     setPage(1);
   };
 
@@ -382,8 +389,8 @@ export function TaskPage() {
   // ─── Table Columns ──────────────────────────────────────────────────────────
   const columns: DataTableColumn<In_Task>[] = [
     {
-      key: 'title',
-      header: 'Title',
+      key: "title",
+      header: "Title",
       render: (item) => (
         <div className="space-y-1.5 min-w-[220px]">
           <div className="flex flex-wrap items-center gap-2">
@@ -415,12 +422,12 @@ export function TaskPage() {
       ),
     },
     {
-      key: 'project',
-      header: 'Project Name',
+      key: "project",
+      header: "Project Name",
       render: (item) => (
         <div className="space-y-0.5 min-w-[160px]">
           <p className="font-semibold text-gray-900 dark:text-white">
-            {item.project?.name ?? '—'}
+            {item.project?.name ?? "—"}
           </p>
           {item.milestone?.title && (
             <p className="line-clamp-1 text-xs text-gray-500 dark:text-gray-400">
@@ -431,18 +438,17 @@ export function TaskPage() {
       ),
     },
     {
-      key: 'timeline',
-      header: 'Timeline',
+      key: "timeline",
+      header: "Timeline",
       render: (item) => (
         <div className="space-y-1 whitespace-nowrap">
           <div className="flex items-center gap-1.5 text-xs text-gray-700 dark:text-gray-300">
             <Calendar className="h-3.5 w-3.5 text-gray-400 shrink-0" />
             <span>
               {item.start_date
-                ? formatDate(item.start_date, 'D MMM YYYY')
-                : '—'}{' '}
-              –{' '}
-              {item.end_date ? formatDate(item.end_date, 'D MMM YYYY') : '—'}
+                ? formatDate(item.start_date, "D MMM YYYY")
+                : "—"}{" "}
+              – {item.end_date ? formatDate(item.end_date, "D MMM YYYY") : "—"}
             </span>
           </div>
           {item.estimated_hours !== undefined &&
@@ -458,8 +464,8 @@ export function TaskPage() {
       ),
     },
     {
-      key: 'pic',
-      header: 'PIC',
+      key: "pic",
+      header: "PIC",
       render: (item) => {
         const picUser = item.user_requested_id
           ? userMap.get(item.user_requested_id)
@@ -475,7 +481,7 @@ export function TaskPage() {
         return (
           <div className="flex items-center gap-2">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-bold text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
-              {(picUser?.name ?? 'U').slice(0, 2).toUpperCase()}
+              {(picUser?.name ?? "U").slice(0, 2).toUpperCase()}
             </span>
             <div className="min-w-0">
               <p className="text-xs font-medium text-gray-900 dark:text-white truncate">
@@ -492,8 +498,8 @@ export function TaskPage() {
       },
     },
     {
-      key: 'updated_at',
-      header: 'Updated At',
+      key: "updated_at",
+      header: "Updated At",
       render: (item) => (
         <span className="text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap">
           {formatDate(item.updated_at)}
@@ -501,9 +507,9 @@ export function TaskPage() {
       ),
     },
     {
-      key: 'actions',
-      header: 'Action',
-      align: 'right',
+      key: "actions",
+      header: "Action",
+      align: "right",
       render: (item) => (
         <div className="flex items-center justify-end gap-1">
           <button
@@ -636,7 +642,7 @@ export function TaskPage() {
               </Button>
             )}
             <span className="font-mono text-xs text-gray-500 dark:text-gray-400">
-              {totalRows} {totalRows === 1 ? 'task' : 'tasks'} found
+              {totalRows} {totalRows === 1 ? "task" : "tasks"} found
             </span>
           </div>
 
@@ -663,7 +669,7 @@ export function TaskPage() {
               variant="outline"
               size="sm"
               onClick={() =>
-                setOrderBy((prev) => (prev === 'ASC' ? 'DESC' : 'ASC'))
+                setOrderBy((prev) => (prev === "ASC" ? "DESC" : "ASC"))
               }
               className="h-9 gap-1.5 px-3"
               title={`Order: ${orderBy}`}
@@ -701,8 +707,8 @@ export function TaskPage() {
           emptyTitle="No tasks found"
           emptyDescription={
             hasActiveFilters
-              ? 'Try modifying or clearing your filters to see more results.'
-              : 'Create your first task to start organizing sprint work.'
+              ? "Try modifying or clearing your filters to see more results."
+              : "Create your first task to start organizing sprint work."
           }
           emptyAction={
             hasActiveFilters ? (
@@ -721,11 +727,11 @@ export function TaskPage() {
         {totalPages > 1 && (
           <div className="flex flex-col items-center justify-between gap-3 border-t border-gray-200/80 px-2 py-4 sm:flex-row dark:border-gray-800">
             <span className="text-xs text-gray-500 dark:text-gray-400">
-              Page{' '}
+              Page{" "}
               <span className="font-semibold text-gray-900 dark:text-white">
                 {page}
-              </span>{' '}
-              of{' '}
+              </span>{" "}
+              of{" "}
               <span className="font-semibold text-gray-900 dark:text-white">
                 {totalPages}
               </span>
@@ -760,11 +766,11 @@ export function TaskPage() {
       <Modal
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
-        title={editingItem ? 'Edit Task' : 'Create New Task'}
+        title={editingItem ? "Edit Task" : "Create New Task"}
         description={
           editingItem
             ? `Update task "${editingItem.title}".`
-            : 'Fill in task details, milestone association, timeline, and priority.'
+            : "Fill in task details, milestone association, timeline, and priority."
         }
         size="lg"
         footer={
@@ -782,7 +788,7 @@ export function TaskPage() {
               form="task-form"
               isLoading={createMutation.isPending || updateMutation.isPending}
             >
-              {editingItem ? 'Save Changes' : 'Create Task'}
+              {editingItem ? "Save Changes" : "Create Task"}
             </Button>
           </>
         }
@@ -805,7 +811,7 @@ export function TaskPage() {
                   value={field.value}
                   onChange={(val) => {
                     field.onChange(val);
-                    setValue('milestone_id', '');
+                    setValue("milestone_id", "");
                   }}
                   placeholder="Select project"
                   searchPlaceholder="Search project..."
@@ -828,8 +834,8 @@ export function TaskPage() {
                   onChange={field.onChange}
                   placeholder={
                     watchedProjectId
-                      ? 'Select milestone'
-                      : 'Select project first...'
+                      ? "Select milestone"
+                      : "Select project first..."
                   }
                   searchPlaceholder="Search milestone..."
                   leadingIcon={<CheckSquare className="h-4 w-4" />}
@@ -883,7 +889,7 @@ export function TaskPage() {
             placeholder="e.g. Create Layout Login Web Page"
             required
             error={errors.title?.message}
-            {...register('title')}
+            {...register("title")}
           />
 
           {/* Description */}
@@ -895,7 +901,7 @@ export function TaskPage() {
                 label="Description"
                 placeholder="Describe task scope, acceptance criteria, or technical notes..."
                 hint="Supports rich text formatting. File upload disabled."
-                value={field.value ?? ''}
+                value={field.value ?? ""}
                 onChange={field.onChange}
                 error={errors.description?.message}
                 allowFileUpload={false}
@@ -913,7 +919,7 @@ export function TaskPage() {
                 label: p.label,
               }))}
               error={errors.priority?.message}
-              {...register('priority')}
+              {...register("priority")}
             />
 
             {/* Estimated Hours */}
@@ -924,7 +930,7 @@ export function TaskPage() {
               min="0"
               placeholder="e.g. 4"
               error={errors.estimated_hours?.message}
-              {...register('estimated_hours')}
+              {...register("estimated_hours")}
             />
 
             {/* Start Date */}
@@ -933,7 +939,7 @@ export function TaskPage() {
               type="date"
               required
               error={errors.start_date?.message}
-              {...register('start_date')}
+              {...register("start_date")}
             />
 
             {/* End Date */}
@@ -942,7 +948,7 @@ export function TaskPage() {
               type="date"
               required
               error={errors.end_date?.message}
-              {...register('end_date')}
+              {...register("end_date")}
             />
 
             {/* MoM Number */}
@@ -950,7 +956,7 @@ export function TaskPage() {
               label="MoM Number"
               placeholder="e.g. DIR/001/002/2026"
               error={errors.mom_number?.message}
-              {...register('mom_number')}
+              {...register("mom_number")}
             />
 
             {/* MoM Date */}
@@ -958,7 +964,7 @@ export function TaskPage() {
               label="MoM Date"
               type="date"
               error={errors.mom_date?.message}
-              {...register('mom_date')}
+              {...register("mom_date")}
             />
           </div>
         </form>
@@ -971,10 +977,7 @@ export function TaskPage() {
         description="Select a project to open its task tracking board."
         footer={
           <>
-            <Button
-              variant="outline"
-              onClick={closeTaskTrackingModal}
-            >
+            <Button variant="outline" onClick={closeTaskTrackingModal}>
               Cancel
             </Button>
             <Button
@@ -986,7 +989,7 @@ export function TaskPage() {
           </>
         }
       >
-        <div className="space-y-3">
+        <div className="flex min-h-[min(200px,15vh)] flex-col justify-center">
           <DropdownSearch
             label="Project"
             required
@@ -999,7 +1002,10 @@ export function TaskPage() {
             disabled={projectsQuery.isLoading}
           />
           {projectsQuery.isLoading && (
-            <p role="status" className="text-xs text-gray-500 dark:text-gray-400">
+            <p
+              role="status"
+              className="text-xs text-gray-500 dark:text-gray-400"
+            >
               Loading projects...
             </p>
           )}
@@ -1007,7 +1013,7 @@ export function TaskPage() {
             <p role="alert" className="text-xs text-red-600 dark:text-red-400">
               {projectsQuery.error instanceof Error
                 ? projectsQuery.error.message
-                : 'Unable to load projects.'}
+                : "Unable to load projects."}
             </p>
           )}
           {!projectsQuery.isLoading &&
@@ -1027,7 +1033,7 @@ export function TaskPage() {
         onConfirm={() => void handleDelete()}
         title="Delete Task"
         description={`Are you sure you want to delete task "${
-          deletingItem?.title ?? 'this task'
+          deletingItem?.title ?? "this task"
         }"? This action cannot be undone.`}
         confirmLabel="Delete Task"
         isLoading={deleteMutation.isPending}

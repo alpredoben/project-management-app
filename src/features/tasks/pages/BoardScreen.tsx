@@ -70,13 +70,16 @@ export function BoardScreen({
   }, [tasks]);
 
   return (
-    <div className="flex items-start gap-4 overflow-x-auto pb-4">
+    <div className="flex min-w-max items-stretch gap-4 pb-4">
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </p>
       {statuses.map((status) => {
         const columnTasks = tasksByStatus.get(status.id) ?? [];
         const dotColor = status.color_code || '#6366f1';
+        const canCreateTask = ['backlog', 'to do'].includes(
+          status.name.trim().toLowerCase(),
+        );
 
         return (
           <div
@@ -111,7 +114,7 @@ export function BoardScreen({
               setDragOverStatusId(null);
             }}
           >
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 shadow-2xs dark:border-gray-800 dark:bg-gray-900">
+            <div className="sticky top-0 z-20 flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 shadow-2xs dark:border-gray-800 dark:bg-gray-900">
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className="h-2.5 w-2.5 shrink-0 rounded-xs"
@@ -124,14 +127,17 @@ export function BoardScreen({
                   {columnTasks.length}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => onCreateTask(status.id)}
-                className="rounded-md p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200 transition-colors cursor-pointer"
-                title={`Add task to ${status.name}`}
-              >
-                <Plus className="h-4 w-4" />
-              </button>
+              {canCreateTask && (
+                <button
+                  type="button"
+                  onClick={() => onCreateTask(status.id)}
+                  className="rounded-md p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                  title={`Add task to ${status.name}`}
+                  aria-label={`Add task to ${status.name}`}
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              )}
             </div>
 
             <div className="flex min-h-20 flex-col gap-2.5 rounded-xl">
@@ -159,14 +165,16 @@ export function BoardScreen({
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => onCreateTask(status.id)}
-              className="flex w-full items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-500 hover:bg-white hover:text-brand-600 hover:shadow-2xs dark:text-gray-400 dark:hover:bg-gray-900 dark:hover:text-brand-400 transition-all cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>New Task</span>
-            </button>
+            {canCreateTask && (
+              <button
+                type="button"
+                onClick={() => onCreateTask(status.id)}
+                className="flex w-full items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-500 transition-all hover:bg-white hover:text-brand-600 hover:shadow-2xs dark:text-gray-400 dark:hover:bg-gray-900 dark:hover:text-brand-400"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>New Task</span>
+              </button>
+            )}
           </div>
         );
       })}

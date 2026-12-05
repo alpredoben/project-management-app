@@ -473,7 +473,14 @@ export function TaskTrackingPage() {
         {/* Content Area */}
         <div className="p-4 sm:p-5">
           {isLoading ? (
-            <div className="flex gap-4 overflow-x-auto pb-2">
+            <div
+              className={cn(
+                'flex gap-4 pb-2',
+                activeTab === 'boards'
+                  ? 'custom-scrollbar h-[min(68vh,calc(100dvh-18rem))] min-h-64 overflow-auto overscroll-contain rounded-xl scroll-smooth'
+                  : 'overflow-x-auto',
+              )}
+            >
               {[0, 1, 2, 3, 4].map((col) => (
                 <div
                   key={col}
@@ -502,16 +509,18 @@ export function TaskTrackingPage() {
           ) : activeTab === 'list' ? (
             <ListTaskScreen tasks={filteredTasks} onTaskClick={goToTaskDetail} />
           ) : activeTab === 'boards' ? (
-            <BoardScreen
-              tasks={filteredTasks}
-              statuses={statusesQuery.data ?? []}
-              onTaskClick={goToTaskDetail}
-              onCreateTask={openNewTaskModal}
-              onMoveTask={handleTaskMove}
-              savingTaskIds={savingTaskIds}
-              retryableTaskIds={retryableTaskIds}
-              onRetryTaskMove={retryTaskMove}
-            />
+            <div className="custom-scrollbar h-[min(68vh,calc(100dvh-18rem))] min-h-64 overflow-auto overscroll-contain rounded-xl scroll-smooth">
+              <BoardScreen
+                tasks={filteredTasks}
+                statuses={statusesQuery.data ?? []}
+                onTaskClick={goToTaskDetail}
+                onCreateTask={openNewTaskModal}
+                onMoveTask={handleTaskMove}
+                savingTaskIds={savingTaskIds}
+                retryableTaskIds={retryableTaskIds}
+                onRetryTaskMove={retryTaskMove}
+              />
+            </div>
           ) : (
             <TimelineScreen tasks={filteredTasks} onTaskClick={goToTaskDetail} />
           )}

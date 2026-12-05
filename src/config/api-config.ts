@@ -14,7 +14,9 @@ export const API_ENDPOINTS  = {
         RESET_PASSWORD: 'auth/reset-password',
         LOGOUT: 'auth/logout',
         PROFILE: 'auth/me',
+        CHANGE_AVATAR: 'auth/change-avatar',
         UPDATE_ACCOUNT: 'auth/update-account',
+        CHANGE_PASSWORD_MANUAL: 'auth/change-password-manual',
     },
     ROLE: {
         LIST: 'role/list',
@@ -127,6 +129,15 @@ export const API_ENDPOINTS  = {
         CREATE: 'workspace-members/create',
         UPDATE: (id: string | null) => pathById('workspace-members/update', id),
         DELETE: (id: string | null) => pathById('workspace-members/delete', id),
+    },
+    PROJECT_MEMBERS: {
+        LIST: 'project-members/list',
+        FIND: (id: string | null) => pathById('project-members/find', id),
+        CREATE: 'project-members/create',
+        UPDATE: (id: string | null) => pathById('project-members/update', id),
+        SET_PERSON_IN_CHARGE: (projectId: string | null) =>
+            `project-members/update/${projectId}/set-person-in-charge`,
+        DELETE: (id: string | null) => pathById('project-members/delete', id),
     },
 } as const;
 

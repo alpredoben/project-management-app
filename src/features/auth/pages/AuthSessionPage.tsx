@@ -34,6 +34,14 @@ interface ActivityLogEntry {
   timestamp: string;
 }
 
+interface ScopedPermission {
+  id: string;
+  name: string;
+  module: string;
+  scope: string;
+  resource: string;
+}
+
 const SETTINGS_SECTIONS: Array<{
   id: SettingsSection;
   label: string;
@@ -94,15 +102,39 @@ export function AuthSessionPage() {
   }, [activeUser, isEditing, reset]);
 
   const filteredPermissions = useMemo(() => {
-    const permissions = activeUser?.permissions ?? [];
+    if (!activeUser) return [];
+    const permissions: ScopedPermission[] = [
+      ...activeUser.permissions.map((permission) => ({
+        ...permission,
+        scope: 'Global',
+        resource: 'Account',
+      })),
+      ...activeUser.workspaces.flatMap((workspace) => [
+        ...(workspace.role?.permissions ?? []).map((permission) => ({
+          ...permission,
+          scope: 'Workspace',
+          resource: workspace.name,
+        })),
+        ...workspace.projects.flatMap((project) =>
+          (project.role?.permissions ?? []).map((permission) => ({
+            ...permission,
+            scope: 'Project',
+            resource: `${workspace.name} / ${project.name}`,
+          })),
+        ),
+      ]),
+    ];
     const query = permissionSearch.trim().toLowerCase();
     if (!query) return permissions;
     return permissions.filter(
       (permission) =>
         permission.name.toLowerCase().includes(query) ||
-        permission.id.toLowerCase().includes(query),
+        permission.id.toLowerCase().includes(query) ||
+        permission.module.toLowerCase().includes(query) ||
+        permission.scope.toLowerCase().includes(query) ||
+        permission.resource.toLowerCase().includes(query),
     );
-  }, [activeUser?.permissions, permissionSearch]);
+  }, [activeUser, permissionSearch]);
 
   const beginEditing = () => {
     if (!activeUser) return;
@@ -204,7 +236,7 @@ export function AuthSessionPage() {
           label="Account Status"
           value={`${user.is_active ? 'Active' : 'Inactive'} · ${
             user.is_email_verified ? 'Email Verified' : 'Pending Verification'
-          } · ${user.is_login ? 'Online' : 'Offline'}`}
+          } · ${user.is_authenticated ? 'Authenticated' : 'Unauthenticated'}`}
           readOnly
         />
         <Input
@@ -219,11 +251,17 @@ export function AuthSessionPage() {
         <Input
           label="Assigned Roles"
           value={
-            user.roles.length
-              ? user.roles
-                  .map((role) => `${role.name} (${role.permissions.length} perms)`)
-                  .join(' · ')
-              : 'None'
+            [
+              ...user.roles.map((role) => `${role.name} (global)`),
+              ...user.workspaces.flatMap((workspace) => [
+                ...(workspace.role ? [`${workspace.role.name} (${workspace.name})`] : []),
+                ...workspace.projects.flatMap((project) =>
+                  project.role
+                    ? [`${project.role.name} (${workspace.name} / ${project.name})`]
+                    : [],
+                ),
+              ]),
+            ].join(' · ') || 'None'
           }
           readOnly
           className="sm:col-span-2"
@@ -232,22 +270,22 @@ export function AuthSessionPage() {
     </section>
   );
 
-  const renderPermissionsContent = (user: In_AuthProfile) => (
+  const renderPermissionsContent = () => (
     <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900 sm:p-6">
       <div className="flex flex-col gap-3 border-b border-gray-100 pb-4 dark:border-gray-800 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-            Effective Permissions ({user.permissions.length})
+            Scoped Permissions ({filteredPermissions.length})
           </h2>
           <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            Permissions resolved from your assigned roles.
+            Global permissions and permissions from workspace and project roles.
           </p>
         </div>
         <div className="w-full sm:w-64">
           <Input
             label="Search permissions"
             type="search"
-            placeholder="Filter by name or ID..."
+            placeholder="Filter by name, module, scope or resource..."
             value={permissionSearch}
             onChange={(event) => setPermissionSearch(event.target.value)}
           />
@@ -271,12 +309,18 @@ export function AuthSessionPage() {
                 <th scope="col" className="px-4 py-3 font-medium">
                   Permission ID
                 </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Module
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Scope / Resource
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
               {filteredPermissions.map((permission) => (
                 <tr
-                  key={permission.id}
+                  key={`${permission.id}-${permission.scope}-${permission.resource}`}
                   className="hover:bg-gray-50/80 dark:hover:bg-white/[0.02]"
                 >
                   <td className="px-4 py-3 font-mono text-gray-900 dark:text-white/90">
@@ -284,6 +328,12 @@ export function AuthSessionPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-[11px] text-gray-500 dark:text-gray-400">
                     {permission.id}
+                  </td>
+                  <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                    {permission.module}
+                  </td>
+                  <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                    {permission.scope} · {permission.resource}
                   </td>
                 </tr>
               ))}
@@ -376,7 +426,7 @@ export function AuthSessionPage() {
 
           {activeSection === 'role-permission' &&
             (activeUser ? (
-              renderPermissionsContent(activeUser)
+              renderPermissionsContent()
             ) : (
               <div className="rounded-2xl border border-gray-200 bg-white p-6 text-sm text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
                 {meQuery.isLoading ? 'Loading effective permissions...' : 'Profile data is unavailable.'}

@@ -46,7 +46,7 @@ export interface In_TokenStorageAdapter {
 }
 
 export interface In_AuthTokenPayload {
-  token_type: string;
+  token_type: 'Bearer';
   access_token: string;
   refresh_token: string;
 }
@@ -56,13 +56,43 @@ export type In_AuthSessionPayload = In_AuthTokenPayload;
 export interface In_AuthPermissionItem {
   id: string;
   name: string;
+  module: string;
 }
+
+export type In_AuthRoleScope = 'global' | 'workspace' | 'project';
 
 export interface In_AuthRoleItem {
   id: string;
   name: string;
-  slug: string;
+  slug: string | null;
+  scope: In_AuthRoleScope;
   permissions: In_AuthPermissionItem[];
+}
+
+export interface In_AuthPosition {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface In_AuthProjectAccess {
+  id: string;
+  workspace_id: string;
+  name: string;
+  key: string;
+  person_in_charge: boolean;
+  role: In_AuthRoleItem | null;
+}
+
+export interface In_AuthWorkspaceAccess {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string | null;
+  joined_at: string;
+  position: In_AuthPosition | null;
+  role: In_AuthRoleItem | null;
+  projects: In_AuthProjectAccess[];
 }
 
 
@@ -71,40 +101,28 @@ export interface In_AuthProfile {
   name: string;
   nip: string | null;
   email: string;
-  phone_number: string;
+  phone_number: string | null;
   avatar_url: string | null;
   is_active: boolean;
   is_email_verified: boolean;
-  is_login: boolean;
+  is_authenticated: boolean;
   last_login_at: string | null;
   roles: In_AuthRoleItem[];
   permissions: In_AuthPermissionItem[];
+  permission_names: string[];
+  workspaces: In_AuthWorkspaceAccess[];
 }
 
 
-export interface In_UserRegister {
-  id: string;
-  name: string;
-  nip: string;
-  email: string;
-  phone_number?: string | null;
-  created_at: string;
+export interface In_AuthChangePasswordPayload {
+  old_password: string;
+  new_password: string;
+  confirm_password: string;
 }
 
-export interface In_RegisterPayload {
-  user: In_UserRegister,
-  verification_token: string;
-  verification_path: string;
-}
-
-export interface In_ForgotPasswordPayload {
-  reset_token: string | null;
-  reset_path: string | null;
-}
-
-export interface In_ResetPasswordPayload { 
-  token: string; 
-  new_password: string 
+export interface In_AuthUpdateAccountPayload {
+  name?: string;
+  phone?: string | null;
 }
 
 export interface In_PermissionSummary {
@@ -433,5 +451,3 @@ export interface In_TaskTrackingItem {
   start_date?: string | null;
   end_date?: string | null;
 }
-
-

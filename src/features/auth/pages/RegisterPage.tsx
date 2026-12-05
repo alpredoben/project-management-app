@@ -13,7 +13,7 @@ import { SchemaValidateAuth, type FormPayloadAuth } from '../schemas/auth-schema
 export function RegisterPage() {
   const dispatch = useAppDispatch();
   const registerMutation = authApi.mutation.useRegister();
-  const [verificationPath, setVerificationPath] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
 
   const {
     register,
@@ -25,16 +25,15 @@ export function RegisterPage() {
       name: '',
       email: '',
       nip: '',
-      phone_number: '',
       password: '',
-      confirm_password: ''
+      confirm_password: '',
     },
   });
 
   const onSubmit = async (values: FormPayloadAuth['Register']) => {
     try {
-      const result = await registerMutation.mutateAsync(values);
-      setVerificationPath(result.verification_path);
+      await registerMutation.mutateAsync(values);
+      setSubmitted(true);
       dispatch(
         pushToast({
           title: 'Registration complete',
@@ -53,7 +52,7 @@ export function RegisterPage() {
     }
   };
 
-  if (verificationPath) {
+  if (submitted) {
     return (
       <div className="space-y-5">
         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
@@ -64,26 +63,14 @@ export function RegisterPage() {
             Verify your email address
           </h2>
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Your account has been created. Open the verification link below to activate your account via{' '}
-            <span className="font-mono">GET /auth/verified-email</span>.
+            Your account has been created. Check your email for the verification link before signing in.
           </p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950">
-          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-            Email verification link
-          </p>
-          <Link
-            to={verificationPath}
-            className="mt-1 block break-all font-mono text-xs text-blue-600 hover:underline dark:text-blue-400"
-          >
-            {verificationPath}
-          </Link>
         </div>
         <Link
-          to={verificationPath}
+          to="/login"
           className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-700"
         >
-          Verify Email Now
+          Continue to Sign In
         </Link>
       </div>
     );
@@ -125,17 +112,10 @@ export function RegisterPage() {
           {...register('email')}
         />
         <Input
-          label="Job title"
-          placeholder="Enter your phone number..."
-          error={errors.phone_number?.message}
-          required
-          {...register('phone_number')}
-        />
-        <Input
           label="Password"
           type="password"
           autoComplete="new-password"
-          placeholder="Minimum 6 characters"
+          placeholder="Minimum 8 characters"
           error={errors.password?.message}
           required
           {...register('password')}

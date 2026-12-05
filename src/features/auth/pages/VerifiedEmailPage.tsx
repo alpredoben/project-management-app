@@ -5,7 +5,7 @@ import { authApi } from '../api/auth-api';
 export function VerifiedEmailPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') ?? '';
-  const { data, isLoading, error } = authApi.query.useVerifyEmail(token);
+  const { isLoading, error } = authApi.query.useVerifyEmail(token);
 
   if (!token) {
     return (
@@ -69,7 +69,7 @@ export function VerifiedEmailPage() {
         Email verified successfully
       </h2>
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        {data?.user.email} is now active. You can sign in to the MILE-DEV admin console.
+        Your account is now active. You can sign in to the MILE-DEV admin console.
       </p>
       <Link
         to="/login"
