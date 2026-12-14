@@ -82,6 +82,12 @@ export const API_ENDPOINTS  = {
         DELETE: (id: string | null) => pathById('tasks/delete', id),
         CHANGE_STATUS: (id: string | null) => `tasks/${id}/change-status`,
     },
+    TASK_SCHEDULER: {
+        LIST: 'task-scheduler/list',
+        CREATE: 'task-scheduler/create',
+        UPDATE: (id: string) => `task-scheduler/update/${id}`,
+        DELETE: (id: string) => `task-scheduler/delete/${id}`,
+    },
     TASK_ATTACHMENTS: {
         LIST: 'task-attachments/list',
         UPLOAD: (taskId: string) => `task-attachments/task/${taskId}/file-attachment`,

@@ -19,6 +19,7 @@ import {
   Hash,
   Paperclip,
   Pencil,
+  Plus,
   Tag,
   Trash2,
   UploadCloud,
@@ -41,6 +42,11 @@ import {
   taskAttachmentApi,
   type In_TaskAttachment,
 } from "../api/task-attachments";
+import {
+  taskSchedulerApi,
+  type In_TaskScheduler,
+  type In_TaskSchedulerPayload,
+} from "../api/task-schedulers";
 import { SchemaValidateTask, type FormPayloadTask } from "../schemas";
 import { projectApi } from "@/features/projects/api";
 import { milestoneApi } from "@/features/milestone/api";
@@ -84,6 +90,45 @@ const ATTACHMENT_EXTENSIONS = [
   ".webp",
   ".zip",
 ];
+
+const SCHEDULER_STATUS_OPTIONS = [
+  { value: "scheduled", label: "Scheduled" },
+  { value: "in_progress", label: "In Progress" },
+  { value: "completed", label: "Completed" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+interface TaskSchedulerForm {
+  user_id: string;
+  start_time: string;
+  end_time: string;
+  actual_hours: string;
+  status: string;
+  notes: string;
+}
+
+const makeDefaultSchedulerForm = (): TaskSchedulerForm => {
+  const start = new Date();
+  start.setHours(start.getHours() + 1, 0, 0, 0);
+  const end = new Date(start);
+  end.setHours(end.getHours() + 1);
+  return {
+    user_id: "",
+    start_time: toDateTimeLocal(start.toISOString()),
+    end_time: toDateTimeLocal(end.toISOString()),
+    actual_hours: "0",
+    status: "scheduled",
+    notes: "",
+  };
+};
+
+function toDateTimeLocal(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+}
 
 const formatFileSize = (size?: number | string | null): string => {
   const bytes = Number(size);
@@ -214,6 +259,18 @@ export function TaskDetailPage() {
   );
   const [isAttachmentDragging, setIsAttachmentDragging] = useState(false);
   const [attachmentPage, setAttachmentPage] = useState(1);
+  const [schedulerPage, setSchedulerPage] = useState(1);
+  const [isSchedulerOpen, setIsSchedulerOpen] = useState(false);
+  const [schedulerToEdit, setSchedulerToEdit] =
+    useState<In_TaskScheduler | null>(null);
+  const [schedulerToDelete, setSchedulerToDelete] =
+    useState<In_TaskScheduler | null>(null);
+  const [schedulerForm, setSchedulerForm] = useState<TaskSchedulerForm>(
+    makeDefaultSchedulerForm,
+  );
+  const [schedulerFormError, setSchedulerFormError] = useState<string | null>(
+    null,
+  );
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<
     string | null
   >(null);
@@ -228,11 +285,20 @@ export function TaskDetailPage() {
     page: attachmentPage,
     limit: 10,
   });
+  const schedulerListQuery = taskSchedulerApi.query.useFetchPaginationList({
+    taskId: id ?? "",
+    page: schedulerPage,
+    limit: 10,
+  });
   const uploadAttachmentMutation = taskAttachmentApi.mutation.useUpload();
   const deleteAttachmentMutation = taskAttachmentApi.mutation.useDelete();
+  const createSchedulerMutation = taskSchedulerApi.mutation.useCreate();
+  const updateSchedulerMutation = taskSchedulerApi.mutation.useUpdate();
+  const deleteSchedulerMutation = taskSchedulerApi.mutation.useDelete();
 
   useEffect(() => {
     setAttachmentPage(1);
+    setSchedulerPage(1);
   }, [id]);
 
   const attachmentTotalPages =
@@ -242,6 +308,13 @@ export function TaskDetailPage() {
       setAttachmentPage(attachmentTotalPages);
     }
   }, [attachmentPage, attachmentTotalPages]);
+
+  const schedulerTotalPages = schedulerListQuery.data?.pagination?.total_pages;
+  useEffect(() => {
+    if (schedulerTotalPages && schedulerPage > schedulerTotalPages) {
+      setSchedulerPage(schedulerTotalPages);
+    }
+  }, [schedulerPage, schedulerTotalPages]);
 
   const projectsQuery = projectApi.query.useFetchPaginationList({ limit: 100 });
   const milestonesQuery = milestoneApi.query.useFetchPaginationList({
@@ -503,6 +576,121 @@ export function TaskDetailPage() {
       );
     } finally {
       setDownloadingAttachmentId(null);
+    }
+  };
+
+  const openSchedulerCreate = () => {
+    setSchedulerToEdit(null);
+    setSchedulerForm(makeDefaultSchedulerForm());
+    setSchedulerFormError(null);
+    setIsSchedulerOpen(true);
+  };
+
+  const openSchedulerEdit = (scheduler: In_TaskScheduler) => {
+    setSchedulerToEdit(scheduler);
+    setSchedulerForm({
+      user_id: scheduler.user_id ?? "",
+      start_time: toDateTimeLocal(scheduler.start_time),
+      end_time: toDateTimeLocal(scheduler.end_time),
+      actual_hours: String(scheduler.actual_hours ?? "0"),
+      status: scheduler.status ?? "scheduled",
+      notes: scheduler.notes ?? "",
+    });
+    setSchedulerFormError(null);
+    setIsSchedulerOpen(true);
+  };
+
+  const closeSchedulerModal = () => {
+    if (createSchedulerMutation.isPending || updateSchedulerMutation.isPending) {
+      return;
+    }
+    setIsSchedulerOpen(false);
+    setSchedulerFormError(null);
+  };
+
+  const handleSaveScheduler = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!id) return;
+
+    const startTime = new Date(schedulerForm.start_time);
+    const endTime = new Date(schedulerForm.end_time);
+    const actualHours = Number(schedulerForm.actual_hours);
+
+    if (
+      Number.isNaN(startTime.getTime()) ||
+      Number.isNaN(endTime.getTime()) ||
+      endTime <= startTime
+    ) {
+      setSchedulerFormError("End time must be later than start time.");
+      return;
+    }
+    if (
+      !Number.isFinite(actualHours) ||
+      actualHours < 0 ||
+      actualHours > 999.99
+    ) {
+      setSchedulerFormError("Actual hours must be between 0 and 999.99.");
+      return;
+    }
+
+    const values: In_TaskSchedulerPayload = {
+      user_id: schedulerForm.user_id || null,
+      start_time: startTime.toISOString(),
+      end_time: endTime.toISOString(),
+      actual_hours: actualHours.toFixed(2),
+      status: schedulerForm.status,
+      notes: schedulerForm.notes.trim() || null,
+    };
+
+    try {
+      if (schedulerToEdit) {
+        await updateSchedulerMutation.mutateAsync({
+          id: schedulerToEdit.id,
+          values,
+        });
+      } else {
+        await createSchedulerMutation.mutateAsync({ taskId: id, values });
+      }
+      setIsSchedulerOpen(false);
+      setSchedulerFormError(null);
+      dispatch(
+        pushToast({
+          title: schedulerToEdit ? "Schedule updated" : "Schedule created",
+          description: "The task schedule has been saved.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to save schedule",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
+    }
+  };
+
+  const handleDeleteScheduler = async () => {
+    if (!schedulerToDelete) return;
+    try {
+      await deleteSchedulerMutation.mutateAsync(schedulerToDelete.id);
+      setSchedulerToDelete(null);
+      dispatch(
+        pushToast({
+          title: "Schedule deleted",
+          description: "The task schedule has been removed.",
+          variant: "success",
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        pushToast({
+          title: "Failed to delete schedule",
+          description: err instanceof Error ? err.message : "An error occurred",
+          variant: "error",
+        }),
+      );
     }
   };
 
@@ -830,6 +1018,179 @@ export function TaskDetailPage() {
         </div>
       </div>
 
+      {/* ─── Task Scheduler ────────────────────────────────────────────────── */}
+      <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900">
+        <div className="flex flex-col gap-3 border-b border-gray-100 bg-gray-50/80 px-6 py-4 dark:border-gray-800 dark:bg-white/2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 dark:text-white/90">
+              Task Scheduler
+            </h3>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              Plan work sessions and track the hours spent on this task.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            className="gap-1.5"
+            onClick={openSchedulerCreate}
+          >
+            <Plus className="h-4 w-4" />
+            Add Schedule
+          </Button>
+        </div>
+
+        {schedulerListQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-6">
+            <p className="text-sm text-red-600 dark:text-red-400">
+              Failed to load schedules: {schedulerListQuery.error.message}
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void schedulerListQuery.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : schedulerListQuery.isLoading ? (
+          <div className="space-y-3 p-6" aria-label="Loading task schedules">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="h-16 animate-pulse rounded-xl bg-gray-100 dark:bg-white/4"
+              />
+            ))}
+          </div>
+        ) : (schedulerListQuery.data?.items.length ?? 0) === 0 ? (
+          <div className="p-8 text-center">
+            <CalendarClock className="mx-auto h-6 w-6 text-gray-400" />
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              No schedules have been added to this task.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="divide-y divide-gray-100 dark:divide-gray-800">
+              {schedulerListQuery.data?.items.map((scheduler) => {
+                const assignedUser = usersQuery.data?.find(
+                  (user) => user.id === scheduler.user_id,
+                );
+                const status = scheduler.status || "scheduled";
+                return (
+                  <div
+                    key={scheduler.id}
+                    className="flex flex-col gap-4 px-6 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300">
+                        <CalendarClock className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-gray-900 dark:text-white/90">
+                            {formatDate(
+                              scheduler.start_time,
+                              "D MMM YYYY, HH:mm",
+                            )}
+                            {" – "}
+                            {formatDate(
+                              scheduler.end_time,
+                              "D MMM YYYY, HH:mm",
+                            )}
+                          </span>
+                          <span className="rounded-full border border-brand-200 bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-brand-700 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300">
+                            {status.replaceAll("_", " ")}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          {assignedUser?.name ??
+                            (scheduler.user_id
+                              ? `User ${scheduler.user_id}`
+                              : "Unassigned")}
+                          {" · "}
+                          {Number(scheduler.actual_hours ?? 0)} actual hours
+                        </p>
+                        {scheduler.notes && (
+                          <p className="mt-1 whitespace-pre-wrap text-xs text-gray-600 dark:text-gray-300">
+                            {scheduler.notes}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2 sm:pl-3">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => openSchedulerEdit(scheduler)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => setSchedulerToDelete(scheduler)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {schedulerListQuery.data?.pagination && (
+              <div className="flex flex-col gap-3 border-t border-gray-100 px-6 py-4 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  Page{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {schedulerListQuery.data.pagination.current_page}
+                  </span>{" "}
+                  of{" "}
+                  <span className="font-semibold text-gray-800 dark:text-white/90">
+                    {schedulerListQuery.data.pagination.total_pages}
+                  </span>{" "}
+                  · {schedulerListQuery.data.pagination.total_items} schedules
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !schedulerListQuery.data.pagination.has_previous_page ||
+                      schedulerListQuery.isFetching
+                    }
+                    onClick={() =>
+                      setSchedulerPage((page) => Math.max(1, page - 1))
+                    }
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={
+                      !schedulerListQuery.data.pagination.has_next_page ||
+                      schedulerListQuery.isFetching
+                    }
+                    onClick={() => setSchedulerPage((page) => page + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
       {/* ─── Task File Attachments ──────────────────────────────────────────── */}
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs dark:border-gray-800 dark:bg-gray-900">
         <div className="border-b border-gray-100 bg-gray-50/80 px-6 py-4 dark:border-gray-800 dark:bg-white/[0.02]">
@@ -976,6 +1337,152 @@ export function TaskDetailPage() {
           </>
         )}
       </div>
+
+      {/* ─── Task Scheduler Modal ──────────────────────────────────────────── */}
+      <Modal
+        isOpen={isSchedulerOpen}
+        onClose={closeSchedulerModal}
+        title={schedulerToEdit ? "Edit Schedule" : "Add Schedule"}
+        description={`Manage a work session for "${task.title}".`}
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={closeSchedulerModal}
+              disabled={
+                createSchedulerMutation.isPending ||
+                updateSchedulerMutation.isPending
+              }
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="task-scheduler-form"
+              isLoading={
+                createSchedulerMutation.isPending ||
+                updateSchedulerMutation.isPending
+              }
+            >
+              Save Schedule
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="task-scheduler-form"
+          onSubmit={(event) => void handleSaveScheduler(event)}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Select
+              label="Assigned User"
+              options={
+                usersQuery.data?.map((user) => ({
+                  value: user.id,
+                  label: user.name,
+                })) ?? []
+              }
+              placeholder={
+                usersQuery.isLoading ? "Loading users..." : "Unassigned"
+              }
+              value={schedulerForm.user_id}
+              onChange={(event) =>
+                setSchedulerForm((form) => ({
+                  ...form,
+                  user_id: event.target.value,
+                }))
+              }
+              disabled={usersQuery.isLoading || usersQuery.isError}
+              hint={
+                usersQuery.isError
+                  ? "Unable to load users. Try reloading the page."
+                  : undefined
+              }
+            />
+            <Select
+              label="Status"
+              required
+              options={[
+                ...SCHEDULER_STATUS_OPTIONS,
+                ...(SCHEDULER_STATUS_OPTIONS.some(
+                  (option) => option.value === schedulerForm.status,
+                )
+                  ? []
+                  : [
+                      {
+                        value: schedulerForm.status,
+                        label: schedulerForm.status.replaceAll("_", " "),
+                      },
+                    ]),
+              ]}
+              value={schedulerForm.status}
+              onChange={(event) =>
+                setSchedulerForm((form) => ({
+                  ...form,
+                  status: event.target.value,
+                }))
+              }
+            />
+            <Input
+              label="Start Time"
+              type="datetime-local"
+              required
+              value={schedulerForm.start_time}
+              onChange={(event) =>
+                setSchedulerForm((form) => ({
+                  ...form,
+                  start_time: event.target.value,
+                }))
+              }
+            />
+            <Input
+              label="End Time"
+              type="datetime-local"
+              required
+              value={schedulerForm.end_time}
+              onChange={(event) =>
+                setSchedulerForm((form) => ({
+                  ...form,
+                  end_time: event.target.value,
+                }))
+              }
+            />
+            <Input
+              label="Actual Hours"
+              type="number"
+              min="0"
+              max="999.99"
+              step="0.01"
+              required
+              value={schedulerForm.actual_hours}
+              onChange={(event) =>
+                setSchedulerForm((form) => ({
+                  ...form,
+                  actual_hours: event.target.value,
+                }))
+              }
+            />
+          </div>
+          <Input
+            label="Notes"
+            value={schedulerForm.notes}
+            onChange={(event) =>
+              setSchedulerForm((form) => ({
+                ...form,
+                notes: event.target.value,
+              }))
+            }
+          />
+          {schedulerFormError && (
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              {schedulerFormError}
+            </p>
+          )}
+        </form>
+      </Modal>
 
       {/* ─── Upload File Modal ──────────────────────────────────────────────── */}
       <Modal
@@ -1269,6 +1776,18 @@ export function TaskDetailPage() {
         description={`Are you sure you want to delete "${attachmentToDelete?.file_name ?? "this file"}"? This action cannot be undone.`}
         confirmLabel="Delete File"
         isLoading={deleteAttachmentMutation.isPending}
+      />
+      <ConfirmDialog
+        isOpen={Boolean(schedulerToDelete)}
+        onClose={() => {
+          if (deleteSchedulerMutation.isPending) return;
+          setSchedulerToDelete(null);
+        }}
+        onConfirm={() => void handleDeleteScheduler()}
+        title="Delete Schedule"
+        description={`Are you sure you want to delete this schedule${schedulerToDelete ? ` starting ${formatDate(schedulerToDelete.start_time)}` : ""}? This action cannot be undone.`}
+        confirmLabel="Delete Schedule"
+        isLoading={deleteSchedulerMutation.isPending}
       />
     </div>
   );
