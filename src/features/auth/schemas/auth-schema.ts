@@ -6,39 +6,49 @@ const permissionItem = z.object({
     module: z.string(),
 });
 
-const password = z.string()
+const password = z
+    .string()
     .min(8, 'Password must be at least 8 characters')
     .max(72)
-    .refine((value) => new TextEncoder().encode(value).length <= 72, 'Password must be at most 72 bytes');
+    .refine(
+        (value) => new TextEncoder().encode(value).length <= 72,
+        'Password must be at most 72 bytes',
+    );
 
 export const SchemaValidateAuth = {
     login: z.object({
         email: z.string().email('Enter a valid email address'),
         password: z.string().min(8, 'Password must be at least 8 characters').max(72),
-        remember_password: z.boolean().default(false)
+        remember_password: z.boolean().default(false),
     }),
-    register: z.object({
-        name: z.string().trim().min(1, 'Full name is required').max(150),
-        nip: z.string().trim().min(1, 'NIP is required').max(50),
-        email: z.string().email('Enter a valid email address'),
-        password,
-        confirm_password: password,
-    })
-    .refine((data) => data.password === data.confirm_password, {
-        message: 'Passwords do not match',
-        path: ['confirm_password'],
-    }),
+    register: z
+        .object({
+            name: z.string().trim().min(1, 'Full name is required').max(150),
+            nip: z.string().trim().min(1, 'NIP is required').max(50),
+            email: z.string().email('Enter a valid email address'),
+            password,
+            confirm_password: password,
+        })
+        .refine((data) => data.password === data.confirm_password, {
+            message: 'Passwords do not match',
+            path: ['confirm_password'],
+        }),
     forgotPassword: z.object({
         email: z.string().email('Enter a valid email address'),
     }),
-    resetPassword: z.object({
-        token: z.string().trim().regex(/^[a-f\d]{64}$/i, 'Enter a valid reset token'),
-        new_password: password,
-        confirm_password: password,
-    }).refine((data) => data.new_password === data.confirm_password, {
-        message: 'Passwords do not match',
-        path: ['confirm_password'],
-    }),
+    resetPassword: z
+        .object({
+            token: z
+                .string()
+                .trim()
+                .regex(/^[a-f\d]{64}$/i, 'Enter a valid reset token'),
+            new_password: password,
+            confirm_password: password,
+        })
+        .refine((data) => data.new_password === data.confirm_password, {
+            message: 'Passwords do not match',
+            path: ['confirm_password'],
+        }),
     authToken: z.object({
         token_type: z.literal('Bearer'),
         access_token: z.string().min(1),
@@ -46,18 +56,21 @@ export const SchemaValidateAuth = {
     }),
     updateAccount: z.object({
         name: z.string().trim().min(1, 'Name is required').max(150),
+        nip: z.string().trim().min(1, 'NIP is required').max(50),
         phone: z.string().max(150).nullable().optional(),
     }),
-    changePassword: z.object({
-        old_password: z.string().min(1, 'Current password is required'),
-        new_password: password,
-        confirm_password: password,
-    }).refine((data) => data.new_password === data.confirm_password, {
-        message: 'Passwords do not match',
-        path: ['confirm_password'],
-    }),
+    changePassword: z
+        .object({
+            old_password: z.string().min(1, 'Current password is required'),
+            new_password: password,
+            confirm_password: password,
+        })
+        .refine((data) => data.new_password === data.confirm_password, {
+            message: 'Passwords do not match',
+            path: ['confirm_password'],
+        }),
     authPermissionItem: permissionItem,
-    authRoleItem:  z.object({
+    authRoleItem: z.object({
         id: z.string(),
         name: z.string(),
         slug: z.string().nullable(),
@@ -110,10 +123,10 @@ export const authProfileSchema = z.object({
 });
 
 export type FormPayloadAuth = {
-  Login: z.infer<typeof SchemaValidateAuth.login>; 
-  Register: z.infer<typeof SchemaValidateAuth.register>;
-  ForgotPassword: z.infer<typeof SchemaValidateAuth.forgotPassword>;
-  ResetPassword: z.infer<typeof SchemaValidateAuth.resetPassword>;
-  Account: z.infer<typeof SchemaValidateAuth.updateAccount>;
-  ChangePassword: z.infer<typeof SchemaValidateAuth.changePassword>;
+    Login: z.infer<typeof SchemaValidateAuth.login>;
+    Register: z.infer<typeof SchemaValidateAuth.register>;
+    ForgotPassword: z.infer<typeof SchemaValidateAuth.forgotPassword>;
+    ResetPassword: z.infer<typeof SchemaValidateAuth.resetPassword>;
+    Account: z.infer<typeof SchemaValidateAuth.updateAccount>;
+    ChangePassword: z.infer<typeof SchemaValidateAuth.changePassword>;
 };

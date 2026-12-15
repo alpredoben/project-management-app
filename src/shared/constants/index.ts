@@ -1,5 +1,7 @@
+export const PAGE_ROW_LIMIT = [5, 10, 15, 20, 25, 50, 75, 100];
+
 export const STORAGE_KEY = {
-    AUTH: `MILE_APP_STORAGE_AUTH_SESSION`
+    AUTH: `MILE_APP_STORAGE_AUTH_SESSION`,
 } as const;
 
 export const ROUTE_PATH_LIST = {
@@ -8,11 +10,11 @@ export const ROUTE_PATH_LIST = {
         REGISTER: 'register',
         FORGOT_PASSWORD: 'forgot-password',
         RESET_PASSWORD: 'reset-password',
-        VERIFY_EMAIL: 'auth/verified-email'
+        VERIFY_EMAIL: 'auth/verified-email',
     },
     OVERVIEW: {
         DASHBOARD: 'admin',
-        AUTH_SESSION: 'admin/auth'
+        AUTH_SESSION: 'admin/auth',
     },
     WORKSPACE: {
         WORKSPACE: 'admin/workspace',
@@ -39,7 +41,7 @@ export const ROUTE_PATH_LIST = {
         USER: 'admin/users',
         ROLE: 'admin/roles',
         ROLE_PERMISSION: (id: string = ':id') => `admin/roles/${id}/permissions`,
-        PERMISSION: 'admin/permissions'
+        PERMISSION: 'admin/permissions',
     },
     MASTER_DATA: {
         PROJECT_TYPE: 'admin/project-type',
@@ -52,5 +54,5 @@ export const ROUTE_PATH_LIST = {
         TASK_TYPE_DETAIL: (id: string = ':id') => `admin/task-type/${id}`,
         POSITION: 'admin/position',
         POSITION_DETAIL: (id: string = ':id') => `admin/position/${id}`,
-    }
+    },
 } as const;

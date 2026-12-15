@@ -53,6 +53,7 @@ import {
 import { projectTaskMilestonesKeys, useProjectTasksMilestones } from '../api/tasks-milestones';
 import { SchemaValidateProject, type FormPayloadProject } from '../schemas';
 import { workspaceApi } from '@/features/workspace/api';
+import { workspaceMemberApi } from '@/features/workspace-members/api';
 import { taskApi } from '@/features/tasks/api';
 import { SchemaValidateTask, type FormPayloadTask } from '@/features/tasks/schemas';
 import { milestoneApi } from '@/features/milestone/api';
@@ -61,10 +62,7 @@ import { taskTypeApi } from '@/features/master-data/task-types/api';
 import { taskStatusApi } from '@/features/master-data/task-status/api';
 import { projectStatusApi } from '@/features/master-data/project-status/api';
 import { projectTypeApi } from '@/features/master-data/project-types/api';
-import {
-    roleAccessApi,
-    userAccessApi,
-} from '@/features/access-control/api/access-control-api';
+import { roleAccessApi } from '@/features/access-control/api/access-control-api';
 
 const ATTACHMENT_MAX_SIZE = 10 * 1024 * 1024;
 const ATTACHMENT_EXTENSIONS = [
@@ -316,6 +314,8 @@ export function ProjectDetailPage() {
 
     // ─── Queries & Mutations ────────────────────────────────────────────────────
     const findQuery = projectApi.query.useFindById(id ?? null);
+    const projectWorkspaceId =
+        findQuery.data?.workspace_id ?? findQuery.data?.workspace?.id ?? undefined;
     const updateMutation = projectApi.mutation.useUpdate();
     const deleteMutation = projectApi.mutation.useDelete();
     const changeStatusMutation = projectApi.mutation.useChangeStatus();
@@ -336,6 +336,16 @@ export function ProjectDetailPage() {
         sort_by: 'updated_at',
         order_by: 'DESC',
     });
+    const projectWorkspaceMembersQuery = workspaceMemberApi.query.useFetchPaginationList(
+        {
+            workspace_id: projectWorkspaceId,
+            page: 1,
+            limit: 100,
+            sort_by: 'joined_at',
+            order_by: 'ASC',
+        },
+        Boolean(projectWorkspaceId),
+    );
     const createProjectMemberMutation = projectMemberApi.mutation.useCreate();
     const updateProjectMemberMutation = projectMemberApi.mutation.useUpdate();
     const deleteProjectMemberMutation = projectMemberApi.mutation.useDelete();
@@ -373,18 +383,19 @@ export function ProjectDetailPage() {
     const taskStatusesQuery = taskStatusApi.query.useFetchPaginationList({
         limit: 100,
     });
-    const projectUsersQuery = userAccessApi.query.useUsersList();
     const projectRolesQuery = roleAccessApi.query.useRolesList({
         page: 1,
         limit: 100,
         exception_role_name: 'Super Admin',
+        scope: 'project',
     });
 
-    const projectRoleOptions = projectRolesQuery.data?.items.map((role) => ({
-        value: role.id,
-        label: role.name,
-        subLabel: role.description || undefined,
-    })) ?? [];
+    const projectRoleOptions =
+        projectRolesQuery.data?.items.map((role) => ({
+            value: role.id,
+            label: role.name,
+            subLabel: role.description || undefined,
+        })) ?? [];
 
     const projectMemberOptions = useMemo(() => {
         const assignedUserIds = new Set(
@@ -393,12 +404,18 @@ export function ProjectDetailPage() {
                 .filter((userId): userId is string => Boolean(userId)),
         );
 
-        return (projectUsersQuery.data ?? []).map((user) => ({
-            value: user.id,
-            label: `${user.name}${user.email ? ` (${user.email})` : ''}`,
-            isAssigned: assignedUserIds.has(user.id),
-        }));
-    }, [projectMembersQuery.data?.items, projectUsersQuery.data]);
+        return (projectWorkspaceMembersQuery.data?.items ?? []).flatMap((member) => {
+            const userId = member.user_id ?? member.user?.id;
+            if (!userId || !member.user) return [];
+            return [
+                {
+                    value: userId,
+                    label: `${member.user.name}${member.user.email ? ` (${member.user.email})` : ''}`,
+                    isAssigned: assignedUserIds.has(userId),
+                },
+            ];
+        });
+    }, [projectMembersQuery.data?.items, projectWorkspaceMembersQuery.data?.items]);
 
     const addProjectMemberOptions = projectMemberOptions
         .filter((option) => !option.isAssigned)
@@ -2092,7 +2109,7 @@ export function ProjectDetailPage() {
                         }
                         value={projectMemberUserId}
                         onChange={setProjectMemberUserId}
-                        error={projectUsersQuery.error?.message}
+                        error={projectWorkspaceMembersQuery.error?.message}
                         emptyText={
                             editingProjectMember
                                 ? 'No other users available'
@@ -2100,7 +2117,9 @@ export function ProjectDetailPage() {
                         }
                         required
                         clearable={false}
-                        disabled={projectUsersQuery.isLoading || projectMembersQuery.isLoading}
+                        disabled={
+                            projectWorkspaceMembersQuery.isLoading || projectMembersQuery.isLoading
+                        }
                     />
                     <DropdownSearch
                         label="Role (optional)"
