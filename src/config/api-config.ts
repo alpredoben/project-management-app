@@ -1,15 +1,15 @@
-import { API_BASE_URL } from "./env-config";
+import { API_BASE_URL } from './env-config';
 
-const pathById = (path: string, id: string | null):string => {
-    return `${path}/${id}`
-}
+const pathById = (path: string, id: string | null): string => {
+    return `${path}/${id}`;
+};
 
-export const API_ENDPOINTS  = {
+export const API_ENDPOINTS = {
     AUTH: {
         LOGIN: 'auth/login',
         REGISTER: 'auth/register',
         FORGOT_PASSWORD: 'auth/forgot-password',
-        VERIFY_EMAIL: (token: string) =>  `auth/verified-email?token=${token}`,
+        VERIFY_EMAIL: (token: string) => `auth/verified-email?token=${token}`,
         REFRESH_TOKEN: 'auth/refresh-token',
         RESET_PASSWORD: 'auth/reset-password',
         LOGOUT: 'auth/logout',
@@ -24,7 +24,7 @@ export const API_ENDPOINTS  = {
         CREATE: 'role/create',
         UPDATE: (id: string | null) => pathById('role/update', id),
         DELETE: (id: string | null) => pathById('role/delete', id),
-        INSERT_PERMISSIONS: (id: string | null) => `role/${id}/insert-permissions`
+        INSERT_PERMISSIONS: (id: string | null) => `role/${id}/insert-permissions`,
     },
     PERMISSION: {
         LIST: 'permission/list',
@@ -40,7 +40,7 @@ export const API_ENDPOINTS  = {
         CREATE: 'user/create',
         UPDATE: (id: string | null) => pathById('user/update', id),
         DELETE: (id: string | null) => pathById('user/delete', id),
-        INSERT_ROLES: (id: string | null) => `user/${id}/insert-roles`
+        INSERT_ROLES: (id: string | null) => `user/${id}/insert-roles`,
     },
     PROJECT_TYPE: {
         LIST: 'project-types/list',
@@ -145,8 +145,13 @@ export const API_ENDPOINTS  = {
             `project-members/update/${projectId}/set-person-in-charge`,
         DELETE: (id: string | null) => pathById('project-members/delete', id),
     },
+    DASHBOARD: {
+        EXECUTIVE: 'dashboard/executive',
+        PROJECT_MANAGER: 'dashboard/project-manager',
+        WORK_MEMBERS: 'dashboard/work-members',
+    },
 } as const;
 
 export const getApiUrl = (endpoint: string): string => {
-    return `${API_BASE_URL}/${endpoint}` as string
-}
+    return `${API_BASE_URL}/${endpoint}` as string;
+};

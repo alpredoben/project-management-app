@@ -14,6 +14,7 @@ export const ROUTE_PATH_LIST = {
     },
     OVERVIEW: {
         DASHBOARD: 'admin',
+        DASHBOARD_OPERATIONAL: 'admin/dashboard/operational',
         AUTH_SESSION: 'admin/auth',
     },
     WORKSPACE: {
